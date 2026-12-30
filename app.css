@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.14 */
+/* deadjams styles, version 2026.12.30.15 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -573,7 +573,7 @@ body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))
   body.searching .tools{max-height:none;opacity:1;overflow:visible}
   #topSpacer{display:block;height:var(--hdrFull,150px)}
   body.viewing:not(.searching) #topSpacer{height:var(--hdrMin,70px)}
-  body.viewing:not(.searching) .top{--shrink:1!important}
+  body.viewing:not(.searching) .top:not(.measuring){--shrink:1!important}
   body.viewing .detail-pane{display:block}
   .d-date{font-size:30px;letter-spacing:-.035em}
   .d-venue{font-size:16px;margin:4px 0 0}

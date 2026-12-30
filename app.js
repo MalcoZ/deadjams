@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.14 */
-const APP_VERSION = '2026.12.30.14';
+/* deadjams app, version 2026.12.30.15 */
+const APP_VERSION = '2026.12.30.15';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1451,7 +1451,7 @@ let listScroll = 0;
 function hideDetail(){
   nav.show = false;
   document.body.classList.remove('viewing'); applyShrink(); window.relayoutWord && window.relayoutWord();
-  requestAnimationFrame(() => { setY(listScroll); markDial(); });
+  requestAnimationFrame(() => { setY(listScroll); applyShrink(); markDial(); });
 }
 function closeDetail(){ if (nav.show) history.back(); else hideDetail(); }
 function openSheet(){
@@ -2914,9 +2914,11 @@ function applyShrink(){
 }
 function measureHeader(){
   if (document.body.classList.contains('searching')) return; // the search box has its own height; measured again when it closes
-  const r = document.documentElement.style; // 'important' so the show page's fixed small header can't skew the full size
-  topEl.style.setProperty('--shrink', '0', 'important'); r.setProperty('--hdrFull', topEl.offsetHeight + 'px');
-  topEl.style.setProperty('--shrink', '1', 'important'); r.setProperty('--hdrMin', topEl.offsetHeight + 'px');
+  const r = document.documentElement.style;
+  topEl.classList.add('measuring'); // lifts the show page's fixed small header, which would skew the full size
+  topEl.style.setProperty('--shrink', '0'); r.setProperty('--hdrFull', topEl.offsetHeight + 'px');
+  topEl.style.setProperty('--shrink', '1'); r.setProperty('--hdrMin', topEl.offsetHeight + 'px');
+  topEl.classList.remove('measuring');
   applyShrink();
 }
 // keep the last song row clear of the player bar
