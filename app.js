@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.21 */
-const APP_VERSION = '2026.12.30.21';
+/* deadjams app, version 2026.12.30.22 */
+const APP_VERSION = '2026.12.30.22';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -828,9 +828,15 @@ audio = createAudio(true);
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const eqActive = () => eq.on && eq.gains.some(g => Math.abs(g) > .01);
-// iOS pauses processed audio when the screen locks, so on iPhone the music only goes through the EQ while it's in use
-// iPhone: the EQ path breaks car, Bluetooth, and AirPlay playback (and can warp speed), so only Trip out uses it, and only while open
-const wantRouted = () => corsMode && eqAvailable && !state.car && !state.remote && !state.casting && !IOS;   // iPhone never reroutes; it reads ahead instead
+/* iPhone EQ. Shaped sound has to run through the page. From iOS 17.5 that keeps playing with the screen locked, if the page asks
+   for a "playback" audio session. It still can't be trusted on every car and speaker, so:
+   - it's only in the path while the EQ is really shaping something; Off and Flat play the untouched file
+   - a second, plain player stands by, and eqWatch hands the music to it if the sound stalls, goes silent or runs at the wrong speed */
+const iosVer = IOS ? Math.max(0, ...[...navigator.userAgent.matchAll(/(?:OS |Version\/)(\d+)[_.](\d+)/g)].map(m => +m[1] + +m[2] / 100)) : 0;
+const eqPhone = IOS && 'audioSession' in navigator && iosVer >= 17.05;
+if (IOS && !store.get('eqPhone', false)){ eq.on = true; eq.gains = PRESETS.Flat.slice(); eq.preset = 'Flat'; }   // nothing set before this existed kicks in by surprise
+let eqRest = false, eqFails = 0, backup = null;
+const wantRouted = () => corsMode && eqAvailable && !state.car && !state.remote && !state.casting && (!IOS || (eqPhone && !eqRest && eq.on && (eqActive() || !!audio.routed)));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
 let pendingSwap = false, pendingUnroute = false;
 function tripIsOpen(){ try { return trip.open; } catch { return false; } }
@@ -840,8 +846,9 @@ function setCastAvail(v){ castAvail = castAvail || v; const b = $('#shCast'); if
 function setRemote(on){
   if (!!state.remote === !!on) return;
   state.remote = on; setTimeout(syncTwin, 300);
+  if (on && IOS && audio.routed) swapAudio(false);
   $('#castBtn').classList.toggle('on', !!on);
-  toast(on ? (IOS ? 'Playing on your speaker. The EQ rests while connected.' : 'Playing on your speaker') : 'Back to this device');
+  toast(on ? (IOS && eq.on && eqActive() ? 'Playing on your speaker. The EQ rests while connected.' : 'Playing on your speaker') : 'Back to this device');
   if (!on && state.queue) ensureGraph();
 }
 function speakerHelp(){
@@ -936,6 +943,7 @@ function getAn(){
 function ensureCtx(){
   if (graph) return true;
   try {
+    if (IOS) try { navigator.audioSession.type = 'playback'; } catch {}
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const filters = BANDS.map(b => { const f = ctx.createBiquadFilter(); f.type = b.t; f.frequency.value = b.f; f.Q.value = 1.1; return f; });
     const pre = ctx.createGain();
@@ -959,12 +967,15 @@ function routeElement(el){
 // Swap the playing element (to add or drop the EQ path) without losing your place.
 function swapAudio(routed){
   const url = audio.getAttribute('src') ? audio.src : '', t = audio.currentTime, playing = !audio.paused;
-  const old = audio; audio = createAudio(routed || (IOS && corsMode));
+  const old = audio; audio = (!routed && backup) || createAudio(routed || (IOS && corsMode)); if (!routed) backup = null;
   if (routed) routeElement(audio);
   old.pause(); old.removeAttribute('src'); old.load();
   if (url){
     audio.src = url;
-    if (t > 0) audio.addEventListener('loadedmetadata', () => { audio.currentTime = t; }, { once: true });
+    if (t > 0){
+      const el = audio, go = () => { if (el === audio && el.src === url && el.currentTime < t - 1) try { el.currentTime = t; } catch {} };
+      el.addEventListener('loadedmetadata', go, { once: true }); el.addEventListener('playing', go, { once: true });   // the second is for a jump that came too early
+    }
     if (playing) audio.play().catch(() => syncPlay());
   }
 }
@@ -979,11 +990,42 @@ function ensureGraph(){
     return;
   }
   pendingUnroute = false;
+  if (IOS && !audio.routed){   // the switch needs a tap; load() during it lets the standby player start by itself later
+    if (!canSwap){ pendingSwap = true; return; }
+    if (!backup){ backup = createAudio(true); backup.load(); }
+    eqSeen = null;
+  }
   if (!ensureCtx()) return;
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume();
   if (!audio.routed){ if (audio.crossOrigin === 'anonymous') routeElement(audio); else if (canSwap) swapAudio(true); }
 }
-document.addEventListener('click', () => { if (pendingSwap){ pendingSwap = false; ensureGraph(); } }, true);
+['click', 'touchend'].forEach(ev => document.addEventListener(ev, () => { if (pendingSwap){ pendingSwap = false; if (state.queue) ensureGraph(); } }, { capture: true, passive: true }));
+let eqSeen = null;
+function eqFallBack(why){
+  eqRest = true; eqFails++; eqSeen = null;
+  swapAudio(false);
+  const old = ctx; ctx = graph = eqProbe = null; try { old.close(); } catch {}   // the next try starts fresh, matched to the new output
+  try { navigator.audioSession.type = 'auto'; } catch {}
+  renderEqNote(); toast('The EQ didn’t get along with this speaker or car, so the music is playing without it.');
+  if (typeof track === 'function') track('eq_fallback', { reason: why });
+}
+function eqWatch(){
+  if (!IOS || !graph || !audio.routed || audio.paused || audio.seeking || audio.readyState < 3){ eqSeen = null; return; }
+  const now = performance.now(), ct = audio.currentTime, w = eqSeen;
+  if (!w || ct < w.ct || now - w.last > 6000 || audio.src !== w.src){ eqSeen = { t: now, ct, last: now, src: audio.src, stop: 0, mute: 0, warp: 0 }; return; }
+  w.last = now;
+  if (ctx.state !== 'running'){ ctx.resume(); if (++w.stop >= 3) return eqFallBack('stopped'); return; }
+  w.stop = 0;
+  const buf = eqWatch.buf || (eqWatch.buf = new Float32Array(2048)); graph.an.getFloatTimeDomainData(buf);
+  w.mute = buf.some(x => x !== 0) ? 0 : w.mute + 1;
+  if (w.mute >= 6) return eqFallBack('silent');   // a real tape always has some hiss
+  if (now - w.t >= 4000){
+    const pace = (ct - w.ct) / ((now - w.t) / 1000); w.t = now; w.ct = ct;
+    w.warp = Math.abs(pace - 1) > .05 ? w.warp + 1 : 0;
+    if (w.warp >= 2) return eqFallBack('speed');
+  }
+}
+if (IOS) setInterval(eqWatch, 1000);
 function applyEq(){
   if (!graph) return;
   const g = eq.on ? eq.gains : eq.gains.map(() => 0);
@@ -1088,6 +1130,7 @@ function loadTrack(i){
 function togglePlay(){
   if (!state.queue){ if (state.meta) playFrom(0); return; }
   if (state.casting && remoteCtl){ remoteCtl.playOrPause(); return; }
+  if (eqRest && audio.paused && eqFails < 2){ eqRest = false; renderEqNote(); }
   ensureGraph();
   if (audio.paused) audio.play().catch(() => syncPlay()); else audio.pause();
 }
@@ -1272,21 +1315,28 @@ function buildEq(){
     eq.preset = b.dataset.p; eq.gains = PRESETS[eq.preset].slice();
     document.querySelectorAll('.band input').forEach((inp, i) => inp.value = eq.gains[i]);
     document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === b));
-    saveEq();
+    saveEq(true);
   };
   $('#bands').addEventListener('input', e => {
     const inp = e.target.closest('input'); if (!inp) return;
     eq.gains[+inp.dataset.i] = +inp.value; eq.preset = 'Custom';
     document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', 'false'));
-    saveEq();
+    saveEq(true);
   });
-  $('#eqOn').onchange = e => { eq.on = e.target.checked; $('#eqHost2').classList.toggle('off', !eq.on); saveEq(); };
+  $('#eqOn').onchange = e => { eq.on = e.target.checked; $('#eqHost2').classList.toggle('off', !eq.on); saveEq(true); };
   renderEqNote();
 }
-function saveEq(){ store.set('eq', eq); applyEq(); if (state.queue) ensureGraph(); const v = $('#setEqVal'); if (v) v.textContent = !eq.on ? 'Off' : eq.gains.every(g => !g) ? 'Flat' : eq.preset; }
+function saveEq(byHand){ if (byHand && IOS){ store.set('eqPhone', true); if (eqRest){ eqRest = false; renderEqNote(); } } store.set('eq', eq); applyEq(); if (state.queue) ensureGraph(); const v = $('#setEqVal'); if (v) v.textContent = !eq.on ? 'Off' : eq.gains.every(g => !g) ? 'Flat' : eq.preset; }
 function toggleEq(force){ if (force === false) closeEqFull(); else openEqFull(); }
 function renderEqNote(){
-  if (IOS){ const r = $('#setEq'); if (r) r.hidden = true; return; }
+  if (IOS){
+    const row = $('#setEq').closest('.set-group'); row.hidden = !eqPhone; if (!eqPhone) return;
+    $('#eqNote').textContent = !eqAvailable ? "This browser won't let the page shape archive.org audio, so the equalizer is off. Playback still works."
+      : eqRest ? 'The EQ is resting because the sound broke up on this speaker or car. Change anything here to try again.'
+      : 'Flat or Off plays the recording untouched. The EQ rests while AirPlay is connected.';
+    document.querySelectorAll('.band input, #eqOn, .chip').forEach(x => x.disabled = !eqAvailable);
+    return;
+  }
   if (typeof syncTrip === 'function') syncTrip();
   $('#eqNote').textContent = eqAvailable
     ? 'Drag a band to shape the sound. Settings are saved on this device.'
@@ -2404,7 +2454,7 @@ async function openTrip(){
 }
 function closeTrip(){
   if (!trip.open) return;
-  if (IOS && graph && audio.routed){ try { const g = graph.pre.gain; g.cancelScheduledValues(ctx.currentTime); g.setTargetAtTime(0, ctx.currentTime, .025); } catch {} }
+  if (IOS && graph && audio.routed && !wantRouted()){ try { const g = graph.pre.gain; g.cancelScheduledValues(ctx.currentTime); g.setTargetAtTime(0, ctx.currentTime, .025); } catch {} }
   endTripDemo();
   trip.open = false; if (graph) graph.an.smoothingTimeConstant = .82;
   setTimeout(() => { if (!trip.open) cancelAnimationFrame(trip.raf); }, 320);   // keep drawing while it fades
@@ -2740,7 +2790,7 @@ function openEqFull(){
   if (state.queue) ensureGraph();
   drawSpectrum();
 }
-function hideEqFull(){ $('#eqFull').hidden = true; document.body.classList.remove('trip-open'); }
+function hideEqFull(){ $('#eqFull').hidden = true; if (IOS && audio.routed && !eqActive()) swapAudio(false); document.body.classList.remove('trip-open'); }
 function closeEqFull(){ hideEqFull(); if (nav.eq){ nav.eq = false; nav.skipPop = true; history.back(); } }
 $('#setEq').onclick = openEqFull;
 $('#eqfClose').onclick = closeEqFull;
