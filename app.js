@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.11 */
-const APP_VERSION = '2026.12.30.11';
+/* deadjams app, version 2026.12.30.12 */
+const APP_VERSION = '2026.12.30.12';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -601,7 +601,6 @@ function renderDetail(){
   else body = tabBody(m, playingThis);
 
   el.innerHTML = `
-    <button class="back" id="back">‹ All shows</button>
     <h2 class="d-date">${esc(fmt(g.date, { month: 'long', day: 'numeric', year: 'numeric' }))}</h2>
     <p class="d-venue">${esc(g.venue)}</p>
     <p class="d-city">${esc(g.coverage)}${slotLabel(g) ? ` · ${slotLabel(g)}` : ''}${src.kind !== 'Recording' ? ` <span class="badge kind">${({ Soundboard: 'SBD', Audience: 'AUD', Matrix: 'Matrix' })[src.kind]}</span>` : ''}</p>
@@ -620,7 +619,6 @@ function renderDetail(){
       <div class="rec-list" role="radiogroup" aria-label="Recordings of this show, highest rated first">${recs}</div>
     </details>`;
 
-  $('#back').onclick = closeDetail;
   $('#recs').addEventListener('toggle', e => { state.recOpen = e.target.open; });
   el.querySelectorAll('.rec').forEach(b => b.onclick = () => { if (b.dataset.id !== state.sourceId){ state.recOpen = false; loadSource(b.dataset.id); } });
   const pm = $('#playMatch'); if (pm) pm.onclick = () => playFrom(matchI);
@@ -2847,7 +2845,32 @@ function goHome(){
   renderDetail(); fillSotd();
   setY(0, true);
 }
-$('#homeLink').addEventListener('click', e => { e.preventDefault(); goHome(); haptic(); });
+const onShowPage = () => mq.matches && document.body.classList.contains('viewing');
+// On a phone's show page the logo goes back to your place in the list; from the list it goes to the start
+$('#homeLink').addEventListener('click', e => { e.preventDefault(); if (onShowPage()) closeDetail(); else goHome(); haptic(); });
+$('#hdrBack').onclick = () => { closeDetail(); haptic(); };
+(() => { // swipe right from the left edge to go back; where the phone has its own back swipe, it cancels ours
+  const pane = $('.detail-pane'); let x0 = 0, y0 = 0, dx = 0, st = 0; // st: 0 idle, 1 watching, 2 dragging
+  const rest = () => { st = 0; pane.style.transition = reduceMotion ? 'none' : 'transform .2s ease-out'; pane.style.transform = ''; };
+  document.addEventListener('touchstart', e => {
+    if (st){ rest(); return; }
+    const t = e.touches[0];
+    if (e.touches.length > 1 || t.clientX > 28 || !onShowPage() || !e.target.closest('.detail-pane, .layout')) return;
+    x0 = t.clientX; y0 = t.clientY; dx = 0; st = 1;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (!st) return;
+    const t = e.touches[0], dy = t.clientY - y0; dx = t.clientX - x0;
+    if (st === 1){ if (Math.abs(dy) > 10 && Math.abs(dy) > dx){ st = 0; return; } if (dx < 10) return; st = 2; pane.style.transition = 'none'; }
+    if (e.cancelable) e.preventDefault();
+    if (!reduceMotion) pane.style.transform = `translateX(${Math.max(0, dx)}px)`;
+  }, { passive: false });
+  document.addEventListener('touchend', () => {
+    if (st === 2 && dx > 80 && onShowPage()){ st = 0; pane.style.transition = 'none'; closeDetail(); haptic(); setTimeout(() => { pane.style.transform = ''; }, 60); }
+    else if (st) rest();
+  });
+  document.addEventListener('touchcancel', () => { if (st) rest(); });
+})();
 
 // First visits: a finger presses the dial, drags it one way and back (the dial follows), then taps a year
 function dialDemo(){
