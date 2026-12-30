@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.4 */
+/* deadjams styles, version 2026.12.30.5 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -136,8 +136,6 @@ button{cursor:pointer}
 .list-head select{padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface-solid);font-size:14px}
 .chk{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted);cursor:pointer}
 .chk input{accent-color:var(--accent)}
-.lfilter{flex-basis:100%}
-.lfilter input{width:100%;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface-solid);font-size:14px}
 .list-sub{flex-basis:100%;margin:-6px 0 0;color:var(--muted);font-size:13px}
 .recs{margin:22px 0 0;border:1px solid var(--line);border-radius:16px;background:rgba(var(--t-hi),.03)}
 .recs summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:12px 16px}
@@ -545,7 +543,6 @@ body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))
   .list-head{position:static;z-index:5;background:rgba(var(--t-deep),.95);border-radius:18px 18px 0 0;padding:12px 14px 10px}
   .list-head h2{flex-basis:100%;font-size:18px}
   .list-head select{font-size:16px;padding:7px 10px}
-  .lfilter input{font-size:16px}
   .search{min-width:0}
   #list{overflow:visible;padding:4px}
   .show{grid-template-columns:58px 1fr;gap:4px 10px;padding:12px 8px}

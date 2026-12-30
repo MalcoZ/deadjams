@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.4 */
-const APP_VERSION = '2026.12.30.4';
+/* deadjams app, version 2026.12.30.5 */
+const APP_VERSION = '2026.12.30.5';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -21,7 +21,7 @@ const store = {
 const state = {
   mode: 'year', year: store.get('year', 1977), label: '',
   shows: [], loading: false, error: null,
-  verLen: {}, filter: '', sort: 'rating', sortAuto: false, song: null, recOpen: false, car: false,
+  verLen: {}, sort: 'rating', sortAuto: false, song: null, recOpen: false, car: false,
   current: null, sourceId: null, meta: null, metaError: null, tab: 'setlist', allReviews: false,
   queue: null
 };
@@ -284,7 +284,6 @@ async function searchSong(q, year = null){
   if ($('#sotdMobile')) $('#sotdMobile').innerHTML = '';
   state.mode = 'song'; state.song = q; state.label = year ? `${q}, ${year}` : q; state.verLen = {}; state.noMatch = {}; $('#sort option[value="longest"]').hidden = false;
   state.sort = 'rating'; state.sortAuto = true; $('#sort').value = 'rating';
-  state.filter = ''; $('#filter').value = '';
   markDial();
   if (document.body.classList.contains('viewing') && mq.matches) closeDetail();
   const phrase = q.replace(/["\\]/g, '');
@@ -341,8 +340,6 @@ function visible(){
   let list = state.shows;
   if (state.mode === 'library') return list;
   if (state.mode === 'song' && state.noMatch) list = list.filter(g => !state.noMatch[keyOf(g)]);
-  const f = state.filter.trim().toLowerCase();
-  if (f) list = list.filter(g => `${g.date} ${g.venue} ${g.coverage} ${fmtLong(g.date)}`.toLowerCase().includes(f));
   const bayes = g => (g.rating * g.reviews + 3.6 * 4) / (g.reviews + 4);
   const sorters = {
     date: (a, b) => a.date.localeCompare(b.date),
@@ -373,7 +370,7 @@ function renderList(){
   const list = visible();
   $('#count').textContent = state.partial ? 'loading the rest…' : list.length ? `${list.length} show${list.length === 1 ? '' : 's'}` : '';
   if (!list.length){
-    ul.innerHTML = `<li class="empty-list">${state.shows.length ? 'No shows match that filter. Clear it to see the whole list.' : state.mode === 'song' ? 'No set lists mention that song. Check the spelling, or pick a title from the suggestions.' : state.mode === 'search' ? 'Nothing matched. Try a song, venue, city, state, year, or a date like 5/8/77.' : 'No recordings found here. Try another year.'}</li>`;
+    ul.innerHTML = `<li class="empty-list">${state.mode === 'song' ? 'No set lists mention that song. Check the spelling, or pick a title from the suggestions.' : state.mode === 'search' ? 'Nothing matched. Try a song, venue, city, state, year, or a date like 5/8/77.' : 'No recordings found here. Try another year.'}</li>`;
     return;
   }
   const showYear = state.mode !== 'year';
@@ -1329,7 +1326,6 @@ function drawSpectrum(){
 /* ---------- misc UI ---------- */
 let toastT;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4200); }
-$('#filter').addEventListener('input', e => { state.filter = e.target.value; renderList(); });
 $('#sort').onchange = e => { state.sort = e.target.value; renderList(); };
 $('#sort').addEventListener('change', () => { state.sortAuto = false; });
 const SONGS = ["Alabama Getaway","Althea","Attics of My Life","Bertha","Big River","Bird Song","Black Peter","Black-Throated Wind","Box of Rain","Brokedown Palace","Brown-Eyed Women","Candyman","Casey Jones","Cassidy","China Cat Sunflower","China Doll","Cold Rain and Snow","Comes a Time","Cosmic Charlie","Crazy Fingers","Cumberland Blues","Dancing in the Street","Dark Star","Days Between","Deal","Dear Mr. Fantasy","Dire Wolf","Drums","Estimated Prophet","Eyes of the World","Fire on the Mountain","Foolish Heart","Franklin's Tower","Friend of the Devil","Good Lovin'","Greatest Story Ever Told","Hell in a Bucket","Help on the Way","He's Gone","Here Comes Sunshine","High Time","I Know You Rider","It Must Have Been the Roses","Jack Straw","Jack-A-Roe","Lazy Lightning","Let It Grow","Looks Like Rain","Loser","Lost Sailor","Me and My Uncle","Mississippi Half-Step Uptown Toodeloo","Morning Dew","New Speedway Boogie","Not Fade Away","One More Saturday Night","Playing in the Band","Ramble On Rose","Row Jimmy","Saint of Circumstance","Samson and Delilah","Scarlet Begonias","Shakedown Street","Ship of Fools","Slipknot!","Space","Stagger Lee","St. Stephen","Stella Blue","Sugar Magnolia","Sugaree","Sunshine Daydream","Supplication","Tennessee Jed","Terrapin Station","The Eleven","The Music Never Stopped","The Other One","The Wheel","They Love Each Other","Throwing Stones","Touch of Grey","Truckin'","Uncle John's Band","Viola Lee Blues","Wharf Rat","Weather Report Suite","West L.A. Fadeaway","Women Are Smarter"];
