@@ -1,7 +1,7 @@
 // deadjams service worker: keeps the app itself available offline and opening instantly.
 // Music, set lists, and photos always come straight from the network (never cached here).
-const CACHE = 'deadjams-2026.12.30.6';
-const SHELL = ['./', './index.html', './app.css?v=2026.12.30.6', './app.js?v=2026.12.30.6', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const CACHE = 'deadjams-2026.12.30.7';
+const SHELL = ['./', './index.html', './app.css?v=2026.12.30.7', './app.js?v=2026.12.30.7', './manifest.webmanifest', './icon-192.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -19,10 +19,13 @@ self.addEventListener('fetch', e => {
     return;
   }
   // App files and fonts: saved copy first, refreshed in the background
+  if (url.origin === location.origin && url.pathname.startsWith('/api/')) return;   // lists are saved by the app itself
   const isShell = url.origin === location.origin;
   const isFont = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (isShell || isFont){
+    const fixed = url.searchParams.has('v') || url.hostname === 'fonts.gstatic.com';   // never changes at this address, so never download it twice
     e.respondWith(caches.match(req).then(hit => {
+      if (hit && fixed) return hit;
       const net = fetch(req).then(r => { if (r.ok || r.type === 'opaque'){ const copy = r.clone(); caches.open(CACHE).then(c => c.put(req, copy)); } return r; }).catch(() => hit);
       return hit || net;
     }));

@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.6 */
-const APP_VERSION = '2026.12.30.6';
+/* deadjams app, version 2026.12.30.7 */
+const APP_VERSION = '2026.12.30.7';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -51,6 +51,8 @@ async function getJSON(url){
   try { return await fetchJSON(url); }
   catch (e) { console.warn('fetch failed, trying JSONP', e); return await jsonp(url); }
 }
+// Lists and set lists come through our own small, trimmed, shared copy (api/archive.js) first, and straight from archive.org if that fails
+const viaShared = (what, direct) => fetchJSON('api/archive?' + what, 12000).catch(e => { if (!direct) throw e; return direct(); });
 async function search(q, rows = 3000, sort = 'date asc'){
   const p = new URLSearchParams({ q, rows: String(rows), page: '1', output: 'json' });
   FIELDS.forEach(f => p.append('fl[]', f));
@@ -105,7 +107,7 @@ function groupDocs(docs){
   return [...map].map(([key, srcs]) => {
     const [date, slot = ''] = key.split('|');
     srcs.forEach(s => {
-      s.venue = one(s.venue); s.coverage = one(s.coverage); s.kind = kind(s);
+      s.venue = one(s.venue); s.coverage = one(s.coverage); s.kind = s.kind || kind(s);
       s.rating = +s.avg_rating || 0; s.reviews = +s.num_reviews || 0; s.dl = +s.downloads || 0;
     });
     const br = s => (s.rating * s.reviews + 3.5 * 3) / (s.reviews + 3); // highest rated, tempered by review count
@@ -125,6 +127,7 @@ function groupDocs(docs){
 // Saved on this device so revisits are instant (oldest entries are dropped when space runs out)
 const LS = {
   get(k, maxAge){ try { const v = JSON.parse(localStorage.getItem('dj:' + k)); return v && Date.now() - v.t < maxAge ? v.d : null; } catch { return null; } },
+  age(k){ try { return Date.now() - JSON.parse(localStorage.getItem('dj:' + k)).t; } catch { return Infinity; } },
   set(k, d){
     const put = () => localStorage.setItem('dj:' + k, JSON.stringify({ t: Date.now(), d }));
     try { put(); } catch { try { pruneLS(); put(); } catch {} }
@@ -142,9 +145,9 @@ const metaPending = new Map();
 function fetchMeta(id){
   if (metaCache.has(id)) return Promise.resolve(metaCache.get(id));
   if (metaPending.has(id)) return metaPending.get(id);
-  const saved = LS.get('m:' + id, 7 * 864e5);
+  const saved = LS.get('m:' + id, 30 * 864e5);
   if (saved){ metaCache.set(id, saved); return Promise.resolve(saved); }
-  const pr = getJSON(`${API}/metadata/${encodeURIComponent(id)}`)
+  const pr = viaShared('show=' + encodeURIComponent(id), () => getJSON(`${API}/metadata/${encodeURIComponent(id)}`))
     .then(d => { const m = parseMeta(id, d); metaCache.set(id, m); LS.set('m:' + id, m); return m; })
     .finally(() => metaPending.delete(id));
   metaPending.set(id, pr);
@@ -154,9 +157,6 @@ const warmHosts = new Set();
 function preconnect(host){
   if (!host || warmHosts.has(host)) return; warmHosts.add(host);
   const l = document.createElement('link'); l.rel = 'preconnect'; l.href = 'https://' + host; l.crossOrigin = 'anonymous'; document.head.appendChild(l);
-}
-function prefetchTop(){
-  visible().slice(0, 4).forEach((g, i) => setTimeout(() => fetchMeta(g.sources[0].identifier).then(m => preconnect(m.server)).catch(() => {}), 300 + i * 500));
 }
 // Tidy text from the archive: decode HTML entities, repair garbled accents, drop taper footnote symbols and file-number prefixes
 const entityBox = document.createElement('textarea');
@@ -180,7 +180,7 @@ function parseMeta(id, data){
   if (!data || !data.files) throw new Error('No files');
   const files = data.files;
   const byName = new Map(files.map(f => [f.name, f]));
-  const prefs = ['VBR MP3', 'MP3', '64Kbps MP3', '128Kbps MP3', 'Ogg Vorbis'];
+  const prefs = ['VBR MP3', 'MP3', '128Kbps MP3', '64Kbps MP3', 'Ogg Vorbis'];
   const fmt = prefs.find(p => files.some(f => f.format === p));
   let tracks = fmt ? files.filter(f => f.format === fmt) : [];
   const num = f => { const t = parseInt(String(f.track || '').split('/')[0], 10); return isNaN(t) ? null : t; };
@@ -207,6 +207,7 @@ function parseMeta(id, data){
   return {
     id, tracks, md, server: host,
     notes: htmlToText(full.description),
+    reviewCount: data.reviewCount || (data.reviews || []).length,
     reviews: (data.reviews || []).slice().sort((a, b) => String(b.reviewdate || '').localeCompare(String(a.reviewdate || '')))
   };
 }
@@ -266,11 +267,12 @@ async function loadYear(y, keepDetail){
   markDial();
   const q = `collection:GratefulDead AND year:${y}`;
   if (yearCache.has(y)) return loadList(() => yearCache.get(y));
-  const fetchFull = () => search(q).then(docs => { LS.set('y:' + y, docs); const g = groupDocs(docs); yearCache.set(y, g); return g; });
-  const saved = LS.get('y:' + y, 3 * 864e5);
+  const fetchFull = () => viaShared('year=' + y, () => search(q)).then(docs => { LS.set('y:' + y, docs); const g = groupDocs(docs); yearCache.set(y, g); return g; });
+  const saved = LS.get('y:' + y, Infinity);   // a saved list always opens right away
   if (saved){
     const g = groupDocs(saved); yearCache.set(y, g);
     await loadList(() => g);
+    if (LS.age('y:' + y) < 7 * 864e5) return;   // and is only downloaded again after a week
     fetchFull().then(g2 => {
       if (state.mode !== 'year' || state.year !== y) return;
       if (state.current){ const same = g2.find(x => keyOf(x) === keyOf(state.current)); if (same) state.current = same; }
@@ -278,7 +280,8 @@ async function loadYear(y, keepDetail){
     }).catch(() => {});
     return;
   }
-  await loadList(fetchFull, () => quickPage(q));
+  // the short first page is only worth its data if the full list is slow to arrive
+  await loadList(fetchFull, () => new Promise(r => setTimeout(r, 5000)).then(() => state.loading && state.mode === 'year' && state.year === y ? quickPage(q) : []));
 }
 async function searchSong(q, year = null){
   if ($('#sotdMobile')) $('#sotdMobile').innerHTML = '';
@@ -328,7 +331,6 @@ async function loadList(getter, preview){
   } catch (e) { if (token !== state.listToken) return; if (!state.partial){ state.error = e; state.shows = []; } }
   state.loading = false; state.partial = false;
   renderList();
-  if (!state.error) prefetchTop();
 }
 function leaveSong(){
   state.song = null; $('#songq').value = '';
@@ -397,9 +399,9 @@ function renderLibrary(ul){
   ul.innerHTML = html;
   $('#count').textContent = '';
 }
-const warmShow = e => { const b = e.target.closest && e.target.closest('.show'); if (!b) return; const g = state.shows.find(x => keyOf(x) === b.dataset.date); if (g) fetchMeta(g.sources[0].identifier).then(m => preconnect(m.server)).catch(() => {}); };
+const warmShow = e => { if (e.pointerType !== 'mouse') return;   // a finger brushing past a show shouldn't download it
+  const b = e.target.closest && e.target.closest('.show'); if (!b) return; const g = state.shows.find(x => keyOf(x) === b.dataset.date); if (g) fetchMeta(g.sources[0].identifier).then(m => preconnect(m.server)).catch(() => {}); };
 $('#list').addEventListener('pointerover', warmShow);
-$('#list').addEventListener('touchstart', warmShow, { passive: true });
 $('#list').addEventListener('click', e => {
   const fs = e.target.closest('.fsong'); if (fs){ playSavedSong(favs().songs[+fs.dataset.fs]); return; }
   const b = e.target.closest('.show'); if (!b) return;
@@ -528,7 +530,7 @@ async function loadTop50(){
   top50 = LS.get('top50', 7 * 864e5);
   if (!top50){
     try {
-      const docs = await search('collection:GratefulDead AND num_reviews:[12 TO 100000]', 600, 'avg_rating desc');
+      const docs = await viaShared('top=1', () => search('collection:GratefulDead AND num_reviews:[12 TO 100000]', 600, 'avg_rating desc'));
       const groups = groupDocs(docs).filter(g => validDate(g.date));
       const bayes = g => (g.rating * g.reviews + 4.2 * 25) / (g.reviews + 25);
       top50 = groups.sort((x, y) => bayes(y) - bayes(x)).slice(0, 50).map(gmin);
@@ -544,14 +546,13 @@ function pickLoved(){
   if (!state.current) renderDetail();
   fillLovedMobile();
   // what listeners say about each one: a short line from its most helpful review
-  loved.forEach(item => fetchMeta(item.g.sources[0].identifier).then(m => {
-    const ranked = (m.reviews || []).slice().sort((a, b) => ((+b.stars || 0) * 2 + Math.min(String(b.reviewbody || '').length, 1500) / 300) - ((+a.stars || 0) * 2 + Math.min(String(a.reviewbody || '').length, 1500) / 300));
-    for (const r of ranked){
-      const sn = htmlToText(r.reviewbody).replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/).find(x => x.length >= 30 && x.length <= 170);
-      if (sn){ item.why = { text: sn, who: r.reviewer || 'A listener' }; break; }
-    }
-    document.querySelectorAll(`[data-loved="${keyOf(item.g)}"] .lv-w`).forEach(w => { if (item.why) w.innerHTML = `“${esc(item.why.text)}” <span class="lv-who">${esc(item.why.who)}</span>`; });
-  }).catch(() => {}));
+  loved.forEach(item => {
+    const id = item.g.sources[0].identifier, saved = LS.get('why:' + id, 90 * 864e5);
+    (saved ? Promise.resolve(saved) : viaShared('why=' + encodeURIComponent(id)).then(w => { if (w) LS.set('why:' + id, w); return w; })).then(w => {
+      if (!w) return; item.why = w;
+      document.querySelectorAll(`[data-loved="${keyOf(item.g)}"] .lv-w`).forEach(el => { el.innerHTML = `“${esc(w.text)}” <span class="lv-who">${esc(w.who)}</span>`; });
+    }).catch(() => {});
+  });
 }
 function fillLovedMobile(){
   const el = $('#lovedM'); if (!el) return;
@@ -614,7 +615,7 @@ function renderDetail(){
       <a class="link" href="https://archive.org/details/${encodeURIComponent(state.sourceId)}" target="_blank" rel="noopener">Open on archive.org</a>
     </div>
     <div class="tabs" role="tablist">
-      ${['setlist', 'notes', 'reviews'].map(t => `<button class="tab" role="tab" data-tab="${t}" aria-selected="${state.tab === t}">${{ setlist: 'Set list', notes: 'Notes', reviews: `Reviews${m ? ` (${m.reviews.length})` : ''}` }[t]}</button>`).join('')}
+      ${['setlist', 'notes', 'reviews'].map(t => `<button class="tab" role="tab" data-tab="${t}" aria-selected="${state.tab === t}">${{ setlist: 'Set list', notes: 'Notes', reviews: `Reviews${m ? ` (${m.reviewCount || m.reviews.length})` : ''}` }[t]}</button>`).join('')}
     </div>
     <div role="tabpanel">${body}</div>
     <details class="recs" id="recs"${state.recOpen ? ' open' : ''}>
@@ -634,7 +635,16 @@ function renderDetail(){
     const i = +b.dataset.i;
     if (playingThis && state.queue.index === i) togglePlay(); else playFrom(i);
   });
-  const more = $('#moreRev'); if (more) more.onclick = () => { state.allReviews = true; renderDetail(); };
+  const more = $('#moreRev'); if (more) more.onclick = async () => {
+    const m = state.meta;
+    if (m && m.reviewCount > m.reviews.length){
+      more.disabled = true; more.textContent = 'Loading reviews…';
+      try { const d = await getJSON(`${API}/metadata/${encodeURIComponent(m.id)}/reviews`); m.reviews = (d.result || []).slice().sort((a, b) => String(b.reviewdate || '').localeCompare(String(a.reviewdate || ''))); m.reviewCount = m.reviews.length || m.reviewCount; }
+      catch { more.disabled = false; more.textContent = 'Couldn’t load them. Try again'; return; }
+      if (state.meta !== m) return;
+    }
+    state.allReviews = true; renderDetail();
+  };
   $('#favShow').onclick = () => { toggleFavShow(g); haptic(); renderDetail(); };
   $('#shareShow').onclick = () => shareShow(g);
   el.querySelectorAll('.heart[data-fi]').forEach(b => b.onclick = e => { e.stopPropagation(); if (m){ toggleFavSong(g, m, +b.dataset.fi); haptic(); b.setAttribute('aria-pressed', isFavSong(m.id, +b.dataset.fi)); } });
@@ -719,7 +729,7 @@ function tabBody(m, playingThis){
       <h4>${esc(r.reviewtitle || 'Untitled review')}</h4>
       <p>${esc(htmlToText(r.reviewbody))}</p>
       <small>${esc(r.reviewer || 'Anonymous')}${r.reviewdate ? ', ' + esc(String(r.reviewdate).slice(0, 10)) : ''}</small>
-    </article>`).join('') + (!state.allReviews && m.reviews.length > 5 ? `<p><button class="btn" id="moreRev">Show all ${m.reviews.length} reviews</button></p>` : '');
+    </article>`).join('') + (!state.allReviews && (m.reviewCount || m.reviews.length) > 5 ? `<p><button class="btn" id="moreRev">Show all ${m.reviewCount || m.reviews.length} reviews</button></p>` : '');
 }
 
 // Desktop: hand off to the preloaded next song a hair before this one ends, for gapless segues
@@ -990,8 +1000,19 @@ function applyEq(){
   const g = eq.on ? eq.gains : eq.gains.map(() => 0);
   const t = ctx.currentTime;
   graph.filters.forEach((f, i) => f.gain.setTargetAtTime(g[i], t, 0.03));
-  const peak = Math.max(0, ...g);
-  graph.pre.gain.setTargetAtTime(Math.pow(10, (-peak * 0.6) / 20), t, 0.03);
+  // turn the level down by exactly as much as the loudest boosted spot is raised, so boosts can't distort
+  graph.pre.gain.setTargetAtTime(Math.pow(10, -eqPeak(g) / 20), t, 0.03);
+}
+let eqProbe = null;
+function eqPeak(g){   // highest point of the whole curve, in dB: neighboring bands add together
+  if (!g.some(x => x > 0)) return 0;
+  const N = 160;
+  if (!eqProbe) eqProbe = { fs: BANDS.map(b => { const f = ctx.createBiquadFilter(); f.type = b.t; f.frequency.value = b.f; f.Q.value = 1.1; return f; }),
+    hz: Float32Array.from({ length: N }, (_, i) => 20 * Math.pow(900, i / (N - 1))), mag: new Float32Array(N), ph: new Float32Array(N) };
+  const sum = new Float32Array(N).fill(1);
+  eqProbe.fs.forEach((f, i) => { f.gain.value = g[i]; f.getFrequencyResponse(eqProbe.hz, eqProbe.mag, eqProbe.ph); for (let k = 0; k < N; k++) sum[k] *= eqProbe.mag[k]; });
+  const db = 20 * Math.log10(Math.max(...sum));
+  return Number.isFinite(db) ? Math.max(0, db) : g.reduce((a, x) => a + Math.max(0, x), 0);
 }
 async function onAudioError(e){
   if (e.target !== audio || !state.queue || !audio.getAttribute('src')) return;
@@ -1039,7 +1060,7 @@ function bufferNext(){
 function primeFirst(m){
   if (state.queue || !m.tracks.length) return;
   const i = state.song ? Math.max(0, matchIndex(m)) : 0;
-  audio.preload = 'auto';
+  audio.preload = mq.matches ? 'metadata' : 'auto';   // on a phone, only look at the start of the file until Play is pressed
   if (audio.src !== m.tracks[i].url){ audio.src = m.tracks[i].url; audio.load(); }
 }
 let loadingT = 0;
@@ -1876,12 +1897,12 @@ const PHOTO_FALLBACK = [{ url: 'https://commons.wikimedia.org/wiki/Special:FileP
   artist: 'Herb Greene', license: 'Public domain', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_(1970).png' }];
 const stripTags = h => { const d = document.createElement('div'); d.innerHTML = String(h || ''); return (d.textContent || '').replace(/\s+/g, ' ').trim(); };
 async function photoPool(){
-  const saved = LS.get('photos3', 30 * 864e5); if (saved && saved.length) return saved;
+  const saved = LS.get('photos4', 30 * 864e5); if (saved && saved.length) return saved;
   const queries = ['Grateful Dead', 'Grateful Dead concert', 'Jerry Garcia Grateful Dead', 'Grateful Dead 1970s', 'Grateful Dead live'];
   const found = new Map();
   for (const q of queries){
     const u = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=50'
-      + '&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap') + '&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=1280';
+      + '&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap') + '&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=' + (mq.matches ? 960 : 1280);
     try {
       const d = await fetchJSON(u, 15000);
       for (const pg of Object.values(d.query?.pages || {})){
@@ -1905,7 +1926,7 @@ async function photoPool(){
     } catch {}
   }
   const list = [...found.values()].sort((a, b) => b.score - a.score).slice(0, 20);
-  if (list.length) LS.set('photos3', list);
+  if (list.length) LS.set('photos4', list);
   return list;
 }
 let photoList = null, photoI = -1;
@@ -1915,7 +1936,7 @@ async function nextPhoto(){
     // Herb Greene's 1970 photo always comes first, then the rest of the pool rotates in
     const def = { ...PHOTO_FALLBACK[0] };
     try {
-      const d = await fetchJSON('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&titles=' + encodeURIComponent('File:Grateful_Dead_(1970).png') + '&prop=imageinfo&iiprop=url&iiurlwidth=1280', 12000);
+      const d = await fetchJSON('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&titles=' + encodeURIComponent('File:Grateful_Dead_(1970).png') + '&prop=imageinfo&iiprop=url&iiurlwidth=' + (mq.matches ? 960 : 1280), 12000);
       const ii = Object.values(d.query?.pages || {})[0]?.imageinfo?.[0];
       if (ii) def.url = ii.thumburl || ii.url;   // direct image link, which loads reliably into the visuals
     } catch {}
@@ -1945,7 +1966,7 @@ async function nextPhoto(){
 }
 function renderPhotoCredits(){
   const el = $('#photoCredits'); if (!el) return;
-  const list = photoList || LS.get('photos3', 1e13) || PHOTO_FALLBACK;
+  const list = photoList || LS.get('photos4', 1e13) || PHOTO_FALLBACK;
   el.innerHTML = list.map(p => `<li><a class="link" href="${esc(p.page)}" target="_blank" rel="noopener">${esc(p.title)}</a> by ${esc(p.artist)}, ${esc(p.license)}</li>`).join('');
 }
 function tripResize(){
@@ -2805,7 +2826,7 @@ function mp3Frame(b, i){
   return { len: Math.floor((v1 ? 144 : 72) * br / sr) + pad, samples: v1 ? 1152 : 576, sr };
 }
 function aheadStop(){ ahead.id++; try { ahead.ctl && ahead.ctl.abort(); } catch {} ahead.ctl = null; ahead.busy = false; }
-function aheadReset(url){ aheadStop(); Object.assign(ahead, { url, done: false, chunks: [], beats: [], hits: [], until: 0, lastBeatSent: -1, lastHitSent: -1, f: { lp1: 0, lp2: 0, lp3: 0, prevB: 0, prevMH: 0, fluxAvg: .01, mhAvg: .01, mx: [1e-4, 1e-4, 1e-4] } }); }
+function aheadReset(url){ aheadStop(); Object.assign(ahead, { url, done: false, mark: null, chunks: [], beats: [], hits: [], until: 0, lastBeatSent: -1, lastHitSent: -1, f: { lp1: 0, lp2: 0, lp3: 0, prevB: 0, prevMH: 0, fluxAvg: .01, mhAvg: .01, mx: [1e-4, 1e-4, 1e-4] } }); }
 async function aheadRun(){
   if (ahead.busy || !aheadWanted()) return;
   const q = state.queue, url = q.tracks[q.index].url;
@@ -2814,10 +2835,15 @@ async function aheadRun(){
   ahead.busy = true; const my = ahead.id;
   const ctlr = new AbortController(); ahead.ctl = ctlr;
   try {
-    const res = await fetch(url, { signal: ctlr.signal, mode: 'cors' });
+    const mark = ahead.noRange ? null : ahead.mark;
+    let res;
+    try { res = await fetch(url, { signal: ctlr.signal, mode: 'cors', headers: mark ? { Range: `bytes=${mark.at}-` } : {} }); }
+    catch (e) { if (mark && !ctlr.signal.aborted) ahead.noRange = true; throw e; }
     if (!res.ok || !res.body) throw new Error('no body');
+    const resumed = mark && res.status === 206;
+    if (!resumed && ahead.chunks.length) Object.assign(ahead, { chunks: [], beats: [], hits: [], until: 0 });
     const reader = res.body.getReader();
-    let buf = new Uint8Array(0), pos = 0, chunkStart = 0, frames = 0, samples = 0, sampleBase = 0, rate = 44100, idSkipped = false;
+    let buf = new Uint8Array(0), pos = 0, chunkStart = 0, frames = 0, samples = 0, sampleBase = resumed ? mark.samples : 0, rate = resumed ? mark.rate : 44100, idSkipped = !!resumed, at = resumed ? mark.at : 0;
     const oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 2, 44100);
     const flush = async () => {
       if (pos <= chunkStart) return;
@@ -2826,6 +2852,7 @@ async function aheadRun(){
       // already played: count it, but don't spend time decoding it. This is what lets the visuals join mid-song right away.
       if (t1 < playTime() - 1) ahead.until = t1;
       else try { const ab = await oc.decodeAudioData(bytes); if (my === ahead.id) aheadAnalyze(ab, t0); } catch {}
+      at += pos; if (my === ahead.id) ahead.mark = { at, samples: sampleBase, rate };
       buf = buf.slice(pos); pos = 0; chunkStart = 0;
     };
     while (my === ahead.id){
@@ -2904,6 +2931,7 @@ async function boot(){
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   const [id, at] = decodeURIComponent(location.hash.slice(1)).split('@');
   if (id){
+    state.loading = true; state.label = 'Finding your show…'; renderList();
     try {
       const m = await fetchMeta(id);
       const date = String(one(m.md && m.md.date) || '').slice(0, 10);
