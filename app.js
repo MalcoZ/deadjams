@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.11.2 */
-const APP_VERSION = '2026.11.5';
+/* deadjams app, version 2026.12.30 */
+const APP_VERSION = '2026.12.30';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -914,19 +914,18 @@ if (window.chrome && !IOS && location.protocol === 'https:'){
   const sc = document.createElement('script'); sc.async = true;
   sc.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1'; document.head.appendChild(sc);
 }
-// While a speaker plays the music, a silent copy plays in the page so the visuals, title, and bars can still follow it
+// While a speaker plays the music, a silent copy plays in the page so Trip out can still follow it
 const twin = { el: null, an: null };
 function remoteTime(){ return state.casting && remotePlayer ? remotePlayer.currentTime : audio.currentTime; }
 function remotePlaying(){ return state.casting && remotePlayer ? !remotePlayer.isPaused : !audio.paused; }
 function syncTwin(){
-  const need = !IOS && (state.remote || state.casting) && state.queue && corsMode;
+  const need = !IOS && tripIsOpen() && (state.remote || state.casting) && state.queue && corsMode;
   if (!need){ if (twin.el && !twin.el.paused) twin.el.pause(); return; }
   if (!ensureCtx()) return;
   if (!twin.el){
     twin.el = new Audio(); twin.el.crossOrigin = 'anonymous'; twin.el.preload = 'auto';
     const src = ctx.createMediaElementSource(twin.el); twin.an = ctx.createAnalyser(); twin.an.fftSize = 2048; twin.an.smoothingTimeConstant = .8;
     const mute = ctx.createGain(); mute.gain.value = 0; src.connect(twin.an); twin.an.connect(mute); mute.connect(ctx.destination);
-    twin.beat = ctx.createAnalyser(); twin.beat.fftSize = 1024; twin.beat.smoothingTimeConstant = 0; src.connect(twin.beat);
   }
   const url = state.queue.tracks[state.queue.index].url;
   if (twin.el.src !== url) twin.el.src = url;
@@ -936,11 +935,6 @@ function syncTwin(){
 }
 setInterval(syncTwin, 1500);
 // Which analyser is listening right now: the page's own sound, or the silent copy while a speaker plays
-function getBeatAn(){
-  if (graph && audio.routed && !audio.paused && !state.remote && !state.casting) return graph.beat;
-  if (twin.el && twin.beat && !twin.el.paused) return twin.beat;
-  return null;
-}
 function getAn(){
   if (graph && audio.routed && !audio.paused && !state.remote && !state.casting) return graph.an;
   if (twin.el && twin.an && !twin.el.paused) return twin.an;
@@ -956,8 +950,7 @@ function ensureCtx(){
     for (let i = 0; i < filters.length - 1; i++) filters[i].connect(filters[i + 1]);
     filters[filters.length - 1].connect(pre); pre.connect(an);
     an.connect(ctx.destination);
-    const beat = ctx.createAnalyser(); beat.fftSize = 1024; beat.smoothingTimeConstant = 0; pre.connect(beat);   // no smoothing: kicks show up immediately
-    graph = { filters, pre, an, beat, input: filters[0] };
+    graph = { filters, pre, an, input: filters[0] };
     applyEq();
     return true;
   } catch (e) { console.warn('EQ unavailable', e); eqAvailable = false; renderEqNote(); return false; }
@@ -2232,18 +2225,7 @@ document.addEventListener('touchend', e => {
 
 
 /* ---------- settings ---------- */
-function applyTheme(){
-  let t = store.get('theme', 'dark'); if (t === 'time') t = 'dark';
-  const pal = window.djRename(store.get('palette', 'Dark Star'));
-  window.djApply(t, pal);
-  document.querySelectorAll('#themeSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === t));
-  $('#palSel').value = window.djPalettes.includes(pal) ? pal : 'Dark Star';
-}
-$('#palSel').innerHTML = window.djPalettes.map(n => `<option value="${n}">${n}</option>`).join('');
-$('#palSel').onchange = e => { store.set('palette', e.target.value); applyTheme(); haptic(); };
 // time of day: check every minute, and whenever the app comes back to the front
-document.addEventListener('visibilitychange', () => { if (!document.hidden) applyTheme(); });
-matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
 function openSettings(){
   renderPhotoCredits();
   $('#setAuto').checked = store.get('autonext', true);
@@ -2259,7 +2241,6 @@ $('#setBtn').onclick = openSettings;
 $('#setBtn').addEventListener('click', () => haptic());
 $('#setClose').onclick = closeSettings;
 $('#setScrim').onclick = closeSettings;
-$('#themeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; store.set('theme', b.dataset.v); applyTheme(); };
 $('#setAuto').onchange = e => store.set('autonext', e.target.checked);
 $('#setPhotos').onchange = e => store.set('photos', e.target.checked);
 $('#setSaver').onchange = e => store.set('saver', e.target.checked);
@@ -2295,7 +2276,6 @@ $('#setClear').onclick = () => {
   Object.keys(localStorage).filter(k => k.startsWith('dj:')).forEach(k => localStorage.removeItem(k));
   metaCache.clear(); yearCache.clear(); songCache.clear(); toast('Saved shows cleared');
 };
-applyTheme();
 
 /* ---------- title: the Stomp wordmark ---------- */
 // The word is drawn three times in the same spot: the base with the j cut out, the j above the ankle, and the j's foot.
@@ -2356,89 +2336,23 @@ function buildStomp(wordHost){
 }
 buildStomp(wordHost);
 window.relayoutWord = () => requestAnimationFrame(() => wordLayouts.forEach(f => f()));
-const setWordLive = on => document.querySelectorAll('.word').forEach(w => w.classList.toggle('live', on));
-// With music playing, each kick lands a full stomp; between songs it falls back to the subtle loop.
-const STOMP_OFF = [0, .12, .42, .56, .70, .78, .88, 1];   // the slap lands at 70%
-const STOMP_EASE = ['ease-out', 'ease-in-out', 'ease-out', 'ease-in', 'ease-out', 'ease-out', 'ease-in-out', 'linear'];
-const S_ROT = [0, -2.7, 18, 16.2, 0, -2.16, .54, 0];
-const S_SQ = [[1, 1], [1.03, .96], [.96, 1.05], [.97, 1.04], [1.1, .86], [.97, 1.03], [1.01, .99], [1, 1]];
-const S_BS = [[1, 1], [1, .98], [1, 1.015], [1, 1.012], [1.02, .96], [1, 1.01], [1, 1], [1, 1]];
-const S_BR = [0, 0, -.8, -.7, .2, 0, 0, 0];
-const titleBeat = { avg: .15, last: 0, gaps: [], liveUntil: 0, anims: [] };
-const tbuf = new Uint8Array(1024), bbuf = new Uint8Array(512);
+// The j dances while music plays (CSS, keyed off body.playing). Nothing listens for beats.
+const tbuf = new Uint8Array(1024);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-function stomp(slapIn){
-  const shrunkBoost = mq.matches && topEl.classList.contains('shrunk') ? 1.35 : 1;
-  const D = Math.max(.25, Math.min(1.1, slapIn / .7)) * 1000, a = (mq.matches ? 3.2 : 2.1) * shrunkBoost;   // timed so the slap lands on the next beat; bigger on phones
-  const sc = v => 1 + (v - 1) * a;
-  titleBeat.anims.forEach(x => x.cancel()); titleBeat.anims = [];
-  // on phones the whole word dips a touch as the foot lands, so the beat reads at a glance
-  if (mq.matches) document.querySelectorAll('.word').forEach(w => titleBeat.anims.push(w.animate([
-    { transform: 'none', offset: 0 }, { transform: 'translateY(-1px)', offset: .55 }, { transform: 'translateY(3.5px) scaleY(.92)', offset: .72, easing: 'ease-out' }, { transform: 'none', offset: 1 }
-  ], { duration: D })));
-  wordLayers.forEach(L => {
-    titleBeat.anims.push(
-      L.fw.animate(S_ROT.map((r, i) => ({ offset: STOMP_OFF[i], rotate: (r * a) + 'deg', easing: STOMP_EASE[i] })), { duration: D }),
-      L.foot.animate(S_SQ.map((v, i) => ({ offset: STOMP_OFF[i], scale: `${sc(v[0])} ${sc(v[1])}`, easing: STOMP_EASE[i] })), { duration: D }),
-      L.body.animate(S_BS.map((v, i) => ({ offset: STOMP_OFF[i], scale: `${sc(v[0])} ${sc(v[1])}`, rotate: (S_BR[i] * a) + 'deg', easing: STOMP_EASE[i] })), { duration: D })
-    );
-  });
-}
-function titleLoop(now){
-  requestAnimationFrame(titleLoop);
-  const an = !document.hidden ? getAn() : null;
-  if (!an){
-    if (!document.hidden && aheadReady() && remotePlaying()){
-      const pt = playTime(), v = aheadLevels(pt);
-      document.querySelectorAll('.trk.playing .eqbars').forEach(el => { el.classList.add('vol'); [...el.children].forEach((bar, k) => { bar.style.height = (2 + Math.min(1, [v.bass, v.mid, v.high][k] * 1.1) * 11).toFixed(1) + 'px'; }); });
-      if (!reduceMotion){
-        // aim at the next known beat; between beats, keep the tempo going
-        const next = ahead.beats.find(x => x > pt + .22 && x > ahead.lastStompBeat);
-        const recent = ahead.beats.filter(x => x > pt - 4 && x < pt + 4);
-        const gaps = recent.slice(1).map((x, i) => x - recent[i]).filter(g => g > .3 && g < 1.4).sort((x, y) => x - y);
-        const ibi = gaps.length ? gaps[gaps.length >> 1] : .536;
-        if (next !== undefined && next - pt < 1.05){ stomp(next - pt); ahead.lastStompBeat = next; setWordLive(true); titleBeat.liveUntil = now + 2500; }
-        else if (ahead.lastStompBeat > 0 && pt > ahead.lastStompBeat && pt - ahead.lastStompBeat > ibi * .7 && pt - ahead.lastStompBeat < 2.5){ ahead.lastStompBeat += ibi; stomp(Math.max(.25, ahead.lastStompBeat - pt)); }
-      }
-      return;
-    }
-    if (now > titleBeat.liveUntil) setWordLive(false); return;
-  }
-  an.getByteFrequencyData(tbuf);
-  // the playing bars beside the song follow its low, middle, and high frequencies
+// the playing bars beside the song follow its low, middle, and high frequencies when the sound runs through the page
+function barsLoop(){
+  requestAnimationFrame(barsLoop);
+  if (document.hidden) return;
   const barsEl = document.querySelectorAll('.trk.playing .eqbars');
-  if (barsEl.length){
-    const hz0 = ctx.sampleRate / 2 / tbuf.length;
-    const lvl = [[40, 250], [250, 2000], [2000, 8000]].map(([f0, f1]) => { const a0 = Math.max(1, Math.floor(f0 / hz0)), a1 = Math.ceil(f1 / hz0); let m = 0; for (let k = a0; k <= a1; k++) m += tbuf[k]; return m / ((a1 - a0 + 1) * 255); });
-    barsEl.forEach(el => { el.classList.add('vol'); [...el.children].forEach((bar, k) => { bar.style.height = (2 + Math.min(1, lvl[k] * [1.4, 1.9, 2.8][k]) * 11).toFixed(1) + 'px'; }); });
-  }
-  if (reduceMotion) return;
-  // kick detection runs on the unsmoothed analyser, then each tap is aimed so the foot lands on the predicted beat
-  const ba = getBeatAn(); if (!ba) return;
-  ba.getByteFrequencyData(bbuf);
-  const hz = ctx.sampleRate / 2 / bbuf.length, lo = Math.max(1, Math.floor(35 / hz)), hi = Math.ceil(140 / hz);
-  let sum = 0; for (let k = lo; k <= hi; k++) sum += bbuf[k];
-  const LAT = .03;                                   // analysis delay, seconds
-  const b = sum / ((hi - lo + 1) * 255), t = now / 1000 - LAT;
-  const tb = titleBeat;
-  tb.avg = tb.avg * .94 + b * .06;
-  if (b > tb.avg * 1.32 + .04 && b > .2 && t - tb.last > .27){
-    const gap = t - tb.last;
-    if (gap < 1.6){ tb.gaps.push(gap); if (tb.gaps.length > 8) tb.gaps.shift(); }
-    tb.last = t;
-    const sorted = tb.gaps.slice().sort((x, y) => x - y);
-    let ibi = sorted.length >= 2 ? sorted[sorted.length >> 1] : (tb.ibi || .536);   // tempo locks after two kicks
-    while (ibi > .75) ibi /= 2;      // kicks often land on 1 and 3: tap the quarter notes in between too
-    while (ibi < .33) ibi *= 2;
-    tb.ibi = ibi;
-    setWordLive(true); tb.liveUntil = now + 2500;
-    tb.next = t + ibi;               // the next beat, predicted
-    if (t - (tb.lastStomp || 0) > ibi * .5){ stomp(tb.next - now / 1000); tb.lastStomp = t; }
-  } else if (tb.ibi && t < tb.last + 2.5 && t >= (tb.next || Infinity) - .02){
-    tb.next += tb.ibi; stomp(tb.next - now / 1000); tb.lastStomp = t;   // keep tapping on the beat between kicks
-  } else if (now > tb.liveUntil) setWordLive(false);
+  if (!barsEl.length) return;
+  const an = getAn();
+  if (!an){ barsEl.forEach(el => { el.classList.remove('vol'); [...el.children].forEach(bar => bar.style.height = ''); }); return; }
+  an.getByteFrequencyData(tbuf);
+  const hz0 = ctx.sampleRate / 2 / tbuf.length;
+  const lvl = [[40, 250], [250, 2000], [2000, 8000]].map(([f0, f1]) => { const a0 = Math.max(1, Math.floor(f0 / hz0)), a1 = Math.ceil(f1 / hz0); let m = 0; for (let k = a0; k <= a1; k++) m += tbuf[k]; return m / ((a1 - a0 + 1) * 255); });
+  barsEl.forEach(el => { el.classList.add('vol'); [...el.children].forEach((bar, k) => { bar.style.height = (2 + Math.min(1, lvl[k] * [1.4, 1.9, 2.8][k]) * 11).toFixed(1) + 'px'; }); });
 }
-requestAnimationFrame(titleLoop);
+requestAnimationFrame(barsLoop);
 
 // The title takes you back to the start: close any overlay and the open show, and return to the year list
 function goHome(){
@@ -2551,11 +2465,9 @@ document.addEventListener('click', e => {
   if (t.closest('#lovedMore')) track('top50_shuffle');
   const so = t.closest('[data-sotd]'); if (so) track('show_of_the_day', { action: so.dataset.sotd });
   const chip = t.closest('#presets .chip'); if (chip) track('eq_preset', { preset: chip.dataset.p });
-  if (t.closest('#themeSeg button')) track('appearance', { mode: t.closest('button').dataset.v });
   if (t.closest('#setBtn')) track('open_settings');
   if (t.closest('#homeLink')) track('go_home');
 }, true);
-$('#palSel').addEventListener('change', e => track('palette', { palette: e.target.value }));
 // minutes of actual listening, one event per minute played
 let listenSec = 0;
 setInterval(() => {
@@ -2567,10 +2479,9 @@ setInterval(() => {
 /* ---------- read-ahead analysis (iPhone) ----------
    Instead of tapping the playing sound, quietly download the song a little ahead of where it's playing,
    decode it in small pieces, and keep only a timeline of bass, mids, highs, beats, and hits.
-   Runs while Trip out is open, or on Wi-Fi where the browser can tell. */
-const ahead = { id: 0, url: '', chunks: [], beats: [], hits: [], until: 0, busy: false, ctl: null, lastBeatSent: -1, lastHitSent: -1, lastStompBeat: -1 };
-const onWifi = () => !!(navigator.connection && navigator.connection.type === 'wifi');
-const aheadWanted = () => IOS && state.queue && !state.casting && (tripIsOpen() || onWifi());
+   Runs only while Trip out is open. */
+const ahead = { id: 0, url: '', chunks: [], beats: [], hits: [], until: 0, busy: false, ctl: null, lastBeatSent: -1, lastHitSent: -1 };
+const aheadWanted = () => IOS && state.queue && !state.casting && tripIsOpen();
 const playTime = () => state.casting && remotePlayer ? remotePlayer.currentTime : audio.currentTime;
 const BR1 = [0,32,40,48,56,64,80,96,112,128,160,192,224,256,320], BR2 = [0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
 const SR1 = [44100,48000,32000], SR2 = [22050,24000,16000], SR25 = [11025,12000,8000];
@@ -2582,7 +2493,7 @@ function mp3Frame(b, i){
   return { len: Math.floor((v1 ? 144 : 72) * br / sr) + pad, samples: v1 ? 1152 : 576, sr };
 }
 function aheadStop(){ ahead.id++; try { ahead.ctl && ahead.ctl.abort(); } catch {} ahead.ctl = null; ahead.busy = false; }
-function aheadReset(url){ aheadStop(); Object.assign(ahead, { url, chunks: [], beats: [], hits: [], until: 0, lastBeatSent: -1, lastHitSent: -1, lastStompBeat: -1, f: { lp1: 0, lp2: 0, lp3: 0, prevB: 0, prevMH: 0, fluxAvg: .01, mhAvg: .01, mx: [1e-4, 1e-4, 1e-4] } }); }
+function aheadReset(url){ aheadStop(); Object.assign(ahead, { url, chunks: [], beats: [], hits: [], until: 0, lastBeatSent: -1, lastHitSent: -1, f: { lp1: 0, lp2: 0, lp3: 0, prevB: 0, prevMH: 0, fluxAvg: .01, mhAvg: .01, mx: [1e-4, 1e-4, 1e-4] } }); }
 async function aheadRun(){
   if (ahead.busy || !aheadWanted()) return;
   const q = state.queue, url = q.tracks[q.index].url;
