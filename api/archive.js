@@ -61,6 +61,8 @@ async function metadata(id){
   if (!d.files || !c.includes('GratefulDead')){ const e = new Error('not a Grateful Dead recording'); e.status = 404; throw e; }
   return d;
 }
+// a few reviews run to tens of thousands of characters; the app gets those in full when someone asks for all reviews
+const clip = t => { t = String(t || ''); return t.length > 2500 ? t.slice(0, 2500).replace(/\s+\S*$/, '') + '…' : t; };
 function slimShow(d){
   const fmt = ['VBR MP3', 'MP3', '128Kbps MP3', '64Kbps MP3', 'Ogg Vorbis'].find(p => d.files.some(f => f.format === p));
   const by = new Map(d.files.map(f => [f.name, f])), m = d.metadata, md = {};
@@ -69,7 +71,7 @@ function slimShow(d){
   return {
     server: d.server || d.d1, dir: d.dir, metadata: md, reviewCount: rev.length,
     files: d.files.filter(f => f.format === fmt).map(f => { const o = by.get(f.original) || {}; return { name: f.name, format: f.format, track: f.track, title: f.title || o.title, length: f.length || o.length }; }),
-    reviews: rev.slice(0, 10).map(r => ({ reviewer: r.reviewer, reviewtitle: r.reviewtitle, reviewbody: r.reviewbody, reviewdate: r.reviewdate, stars: r.stars }))
+    reviews: rev.slice(0, 10).map(r => ({ reviewer: r.reviewer, reviewtitle: r.reviewtitle, reviewbody: clip(r.reviewbody), reviewdate: r.reviewdate, stars: r.stars }))
   };
 }
 function whyLine(d){
