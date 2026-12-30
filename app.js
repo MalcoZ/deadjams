@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.15 */
-const APP_VERSION = '2026.12.30.15';
+/* deadjams app, version 2026.12.30.16 */
+const APP_VERSION = '2026.12.30.16';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -502,7 +502,7 @@ function openShow(g, sourceId, auto = false){
   state.current = g; state.tab = 'setlist'; state.allReviews = false; state.recOpen = false;
   if (auto){ document.querySelectorAll('.show').forEach(b => b.setAttribute('aria-current', b.dataset.date === keyOf(g))); loadSource(sourceId || g.sources[0].identifier); return; }
   if (mq.matches && !document.body.classList.contains('viewing')){ listScroll = getY(); history.pushState({ tr: 'show' }, ''); nav.show = true; }
-  document.body.classList.add('viewing'); applyShrink(); window.relayoutWord && window.relayoutWord();
+  document.body.classList.remove('returning'); document.body.classList.add('viewing'); applyShrink(); window.relayoutWord && window.relayoutWord();
   document.querySelectorAll('.show').forEach(b => b.setAttribute('aria-current', b.dataset.date === keyOf(g)));
   if (matchMedia('(max-width: 900px)').matches) setY(0);
   loadSource(sourceId && g.sources.some(s => s.identifier === sourceId) ? sourceId : g.sources[0].identifier);
@@ -1448,8 +1448,10 @@ document.addEventListener('keydown', e => {
 const mq = matchMedia('(max-width: 900px)');
 const nav = { show: false, sheet: false, thenShow: false };
 let listScroll = 0;
-function hideDetail(){
+let backT = 0;
+function hideDetail(plain){
   nav.show = false;
+  if (!plain && !reduceMotion && mq.matches){ clearTimeout(backT); document.body.classList.add('returning'); backT = setTimeout(() => document.body.classList.remove('returning'), 420); }
   document.body.classList.remove('viewing'); applyShrink(); window.relayoutWord && window.relayoutWord();
   requestAnimationFrame(() => { setY(listScroll); applyShrink(); markDial(); });
 }
@@ -1465,13 +1467,13 @@ function hideSheet(){
   if (nav.thenShow){ nav.thenShow = false; goToPlayingShow(); }
 }
 function closeSheet(){ if (nav.sheet) history.back(); else hideSheet(); }
-window.addEventListener('popstate', () => {
+window.addEventListener('popstate', e => {
   if (nav.skipPop){ nav.skipPop = false; return; }
   if (nav.eq){ nav.eq = false; hideEqFull(); return; }
   if (nav.settings){ nav.settings = false; hideSettings(); return; }
   if (nav.trip){ nav.trip = false; closeTrip(); return; }
   if (nav.sheet){ hideSheet(); return; }
-  if (document.body.classList.contains('viewing')) hideDetail();
+  if (document.body.classList.contains('viewing')) hideDetail(e.hasUAVisualTransition); // the phone's own back swipe already slid the page
 });
 $('#sheetClose').onclick = closeSheet;
 $('#shPlay').onclick = togglePlay;
@@ -2909,7 +2911,7 @@ if (IOS && !navigator.standalone && !matchMedia('(display-mode: standalone)').ma
 const topEl = $('.top');
 function applyShrink(){
   const p = Math.min(1, Math.max(0, getY() / (mq.matches ? 90 : 140)));
-  topEl.style.setProperty('--shrink', p.toFixed(3));
+  topEl.style.setProperty('--shrink', p.toFixed(3)); topEl.style.setProperty('--under', Math.min(1, Math.max(0, getY() / 30)).toFixed(2));
   topEl.classList.toggle('shrunk', p > .6 || document.body.classList.contains('viewing'));
 }
 function measureHeader(){
