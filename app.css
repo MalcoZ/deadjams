@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.10 */
+/* deadjams styles, version 2026.12.30.11 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -195,14 +195,10 @@ button{cursor:pointer}
 .loved-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
 .loved-top .loved-h{margin:0}
 .back{display:none;border:0;background:none;color:var(--muted);padding:0 0 14px;font-weight:550}
-.d-dow{margin:0 0 6px;font-size:15px;font-weight:600;color:var(--accent)}
 .d-date{margin:0;font-size:clamp(40px,6vw,78px);font-weight:850;letter-spacing:-.045em;line-height:.95}
 .d-venue{margin:8px 0 2px;font-size:21px;font-weight:550}
 .d-city{color:var(--muted);margin:0}
 .d-row{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;margin:20px 0 22px}
-.d-row .stars{font-size:18px}
-.d-row .rnum{font-weight:650}
-.d-row .muted{color:var(--muted);font-size:14px}
 .source{display:flex;flex-direction:column;gap:6px;margin:0 0 20px}
 .source label{font-size:14px;color:var(--muted)}
 .source select{max-width:100%;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface-solid);font-size:15px}
@@ -575,13 +571,12 @@ body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))
   body.viewing .detail-pane{display:block}
   .back{display:flex;align-items:center;position:sticky;top:var(--hdrMin,70px);z-index:5;width:calc(100% + 32px);margin:0 -16px 10px;padding:10px 16px;
     background:var(--surface-solid);border-bottom:1px solid var(--line);border-radius:22px 22px 0 0;font-size:16px;color:var(--ink)}
-  .d-dow{font-size:13px;margin-bottom:2px}
   .d-date{font-size:30px;letter-spacing:-.035em}
   .d-venue{font-size:16px;margin:4px 0 0}
   .d-city{font-size:14px}
-  .d-row{margin:12px 0 10px;gap:8px 12px}
-  .d-row .rating .muted{display:none}
-  .d-row .link{font-size:14px}
+  .d-row{margin:14px 0 8px;gap:8px}
+  .d-row .btn{flex:1 1 0;min-width:0;padding-left:12px;padding-right:12px;justify-content:center;text-align:center;white-space:nowrap}
+  .d-row #playMatch{flex:1 0 100%;overflow:hidden;text-overflow:ellipsis}
   .heartbtn{padding:8px 13px;min-height:38px;font-size:14px}
   .tabs{margin-bottom:6px}
   .tab{padding:10px 6px}

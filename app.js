@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.10 */
-const APP_VERSION = '2026.12.30.10';
+/* deadjams app, version 2026.12.30.11 */
+const APP_VERSION = '2026.12.30.11';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -393,7 +393,7 @@ function renderLibrary(ul){
   const f = favs(), saved = Object.values(f.shows).sort((a, b) => b.at - a.at), hist = store.get('history', []);
   const sec = (t, body) => `<li class="sec-h">${t}</li>${body}`;
   let html = '';
-  html += sec('Saved shows', saved.length ? saved.map(g => `<li>${itemHTML(g, true).replace(/^<li>|<\/li>$/g, '')}</li>`).join('') : '<li class="empty-list">Tap Save show on any show to keep it here.</li>');
+  html += sec('Saved shows', saved.length ? saved.map(g => `<li>${itemHTML(g, true).replace(/^<li>|<\/li>$/g, '')}</li>`).join('') : '<li class="empty-list">Tap Save on any show to keep it here.</li>');
   html += sec('Saved songs', f.songs.length ? f.songs.map((x, i) => `<li><button class="fsong" data-fs="${i}"><b>${esc(x.title)}</b><small>${esc(fmtShort(x.g.date))} ${x.g.date.slice(0, 4)}, ${esc(x.g.venue)}</small><span>Play</span></button></li>`).join('') : '<li class="empty-list">Tap the heart next to a song to save that version.</li>');
   html += sec('Recently played', hist.length ? hist.map(g => `<li>${itemHTML(g, true).replace(/^<li>|<\/li>$/g, '')}</li>`).join('') : '<li class="empty-list">Shows you play will show up here.</li>');
   ul.innerHTML = html;
@@ -602,20 +602,17 @@ function renderDetail(){
 
   el.innerHTML = `
     <button class="back" id="back">‹ All shows</button>
-    <p class="d-dow">${esc(fmtDow(g.date) ? fmt(g.date, { weekday: 'long' }) : '')}${slotLabel(g) ? ` · ${slotLabel(g)}` : ''}</p>
     <h2 class="d-date">${esc(fmt(g.date, { month: 'long', day: 'numeric', year: 'numeric' }))}</h2>
     <p class="d-venue">${esc(g.venue)}</p>
-    <p class="d-city">${esc(g.coverage)}${src.kind !== 'Recording' ? ` <span class="badge kind">${({ Soundboard: 'SBD', Audience: 'AUD', Matrix: 'Matrix' })[src.kind]}</span>` : ''}</p>
+    <p class="d-city">${esc(g.coverage)}${slotLabel(g) ? ` · ${slotLabel(g)}` : ''}${src.kind !== 'Recording' ? ` <span class="badge kind">${({ Soundboard: 'SBD', Audience: 'AUD', Matrix: 'Matrix' })[src.kind]}</span>` : ''}</p>
     <div class="d-row">
       ${matchI >= 0 ? `<button class="btn primary" id="playMatch">Play ${esc(m.tracks[matchI].title.replace(/\s*-*>\s*$/, ''))}</button>` : ''}
-      <button class="btn${matchI >= 0 ? '' : ' primary'}" id="playShow" ${m && m.tracks.length ? '' : 'disabled'}>${playingThis ? 'Restart show' : 'Play show'}</button>
-      ${src.reviews ? `<span class="rating">${starHTML(src.rating)}<span class="rnum">${src.rating.toFixed(1)}</span><span class="muted">${src.reviews} review${src.reviews === 1 ? '' : 's'} of this tape</span></span>` : '<span class="muted">No reviews of this tape yet</span>'}
+      <button class="btn${matchI >= 0 ? '' : ' primary'}" id="playShow" aria-label="${playingThis ? 'Restart this show' : 'Play this show'}" ${m && m.tracks.length ? '' : 'disabled'}>${matchI >= 0 ? 'Whole show' : playingThis ? 'Restart' : 'Play'}</button>
       <button class="btn heartbtn" id="shareShow" aria-label="Share this show"><svg viewBox="0 0 24 24" class="stroke"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M6 12v6a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6"/></svg><span>Share</span></button>
-      <button class="btn heartbtn" id="favShow" aria-pressed="${isFavShow(keyOf(g))}"><svg viewBox="0 0 24 24" class="stroke"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>${isFavShow(keyOf(g)) ? 'Saved' : 'Save show'}</span></button>
-      <a class="link" href="https://archive.org/details/${encodeURIComponent(state.sourceId)}" target="_blank" rel="noopener">Open on archive.org</a>
+      <button class="btn heartbtn" id="favShow" aria-label="Save this show" aria-pressed="${isFavShow(keyOf(g))}"><svg viewBox="0 0 24 24" class="stroke"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>${isFavShow(keyOf(g)) ? 'Saved' : 'Save'}</span></button>
     </div>
     <div class="tabs" role="tablist">
-      ${['setlist', 'notes', 'reviews'].map(t => `<button class="tab" role="tab" data-tab="${t}" aria-selected="${state.tab === t}">${{ setlist: 'Set list', notes: 'Notes', reviews: `Reviews${m ? ` (${m.reviewCount || m.reviews.length})` : ''}` }[t]}</button>`).join('')}
+      ${['setlist', 'reviews'].map(t => `<button class="tab" role="tab" data-tab="${t}" aria-selected="${state.tab === t}">${{ setlist: 'Set list', reviews: `Reviews${m ? ` (${m.reviewCount || m.reviews.length})` : ''}` }[t]}</button>`).join('')}
     </div>
     <div role="tabpanel">${body}</div>
     <details class="recs" id="recs"${state.recOpen ? ' open' : ''}>
@@ -696,15 +693,6 @@ function tabBody(m, playingThis){
         <span class="n">${on && state.started && !audio.paused ? '<span class="eqbars" aria-hidden="true"><i></i><i></i><i></i></span>' : i + 1}</span>
         <span class="t">${esc(t.title)}${t.segue ? '<span class="seg-arrow" aria-label="segues into the next song">→</span>' : ''}${i === mi ? '<span class="yours">Your song</span>' : ''}</span><span class="len">${t.len ? clock(t.len) : ''}</span></button><button class="heart" data-fi="${i}" aria-pressed="${isFavSong(m.id, i)}" aria-label="Save this version of ${esc(t.title)}"><svg viewBox="0 0 24 24" class="stroke"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></button></li>`;
     }).join('')}</ol>${total ? `<p class="total">${m.tracks.length} tracks, ${clock(total)} total</p>` : ''}`;
-  }
-  if (state.tab === 'notes'){
-    const md = m.md;
-    const rows = [['Source', md.source], ['Lineage', md.lineage], ['Taped by', md.taper], ['Transferred by', md.transferer], ['Added', md.addeddate && String(md.addeddate).slice(0, 10)]]
-      .filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${esc(htmlToText(v))}</dd>`).join('');
-    const extra = htmlToText(md.notes);
-    return `${m.notes ? `<p class="notes">${esc(m.notes)}</p>` : '<p style="color:var(--muted)">No show notes for this recording.</p>'}
-      ${extra ? `<p class="notes" style="margin-top:16px">${esc(extra)}</p>` : ''}
-      ${rows ? `<dl class="recinfo">${rows}</dl>` : ''}`;
   }
   if (!m.reviews.length) return '<p style="color:var(--muted)">No one has reviewed this recording yet.</p>';
   prepTracks(m);
@@ -1195,10 +1183,10 @@ function updateNowPlaying(){
   const q = state.queue; if (!q) return;
   const t = q.tracks[q.index], g = q.show;
   $('#npTitle').textContent = t.title;
-  $('#npSub').textContent = `${fmtLong(g.date)}, ${g.venue}`;
+  $('#npSub').textContent = `${fmt(g.date, { month: 'long', day: 'numeric', year: 'numeric' })}, ${g.venue}`;
   $('#prev').disabled = false;
   $('#next').disabled = $('#mnext').disabled = $('#shNext').disabled = q.index >= q.tracks.length - 1;
-  $('#shDate').textContent = fmtLong(g.date);
+  $('#shDate').textContent = fmt(g.date, { month: 'long', day: 'numeric', year: 'numeric' });
   $('#shVenue').textContent = [g.venue, g.coverage].filter(Boolean).join(', ');
   $('#shTrack').textContent = t.title;
   $('#shPos').textContent = `Track ${q.index + 1} of ${q.tracks.length}`;
