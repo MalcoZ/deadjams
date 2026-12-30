@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.7 */
-const APP_VERSION = '2026.12.30.7';
+/* deadjams app, version 2026.12.30.8 */
+const APP_VERSION = '2026.12.30.8';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -517,7 +517,7 @@ async function loadSource(id){
     state.meta = m;
     preconnect(m.server);
     primeFirst(m);
-    history.replaceState(null, '', '#' + id);
+    history.replaceState(null, '', '#' + id); store.set('here', id);
   } catch (e) {
     if (state.sourceId !== id) return;
     state.metaError = e;
@@ -2925,10 +2925,33 @@ $('#appVersion').onclick = () => {
 $('#setCalm').checked = store.get('calm', false);
 $('#setCalm').onchange = e => store.set('calm', e.target.checked);
 
+/* ---------- closing the app ----------
+   Some phones keep a swiped-away Home Screen app running. When the page is told it's going away, stop the music, let go of the
+   lock screen player, and cancel downloads. Switching apps or locking the phone doesn't send this, so music keeps playing then. */
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+let shutDown = false;
+addEventListener('pagehide', () => {
+  shutDown = true;
+  const q = state.queue;
+  if (q && !q.preview && !state.casting && audio.currentTime > 1) store.set('resume', { g: gmin(q.show), id: q.id, index: q.index, t: audio.currentTime });
+  [audio, spare && spare.el, twin.el].forEach(a => { if (a) try { a.pause(); a.removeAttribute('src'); a.load(); } catch {} });
+  aheadStop();
+  if (ctx) try { ctx.suspend(); } catch {}
+  if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'none'; navigator.mediaSession.metadata = null; } catch {}
+});
+// If the phone brings that same page back, start over instead of showing a silent leftover
+addEventListener('pageshow', e => {
+  if (!shutDown || !e.persisted) return;
+  if (standalone) history.replaceState(null, '', location.pathname);
+  location.reload();
+});
 /* ---------- boot ---------- */
 async function boot(){
   buildDial(); buildEq(); saveEq(); renderDetail();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  // reopened from the Home Screen on the show that was last open: begin at the home screen. Shared links still open their show.
+  const nav0 = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+  if (standalone && location.hash && !location.hash.includes('@') && decodeURIComponent(location.hash.slice(1)) === store.get('here', '') && !(nav0 && nav0.type === 'reload')) history.replaceState(null, '', location.pathname);
   const [id, at] = decodeURIComponent(location.hash.slice(1)).split('@');
   if (id){
     state.loading = true; state.label = 'Finding your show…'; renderList();
