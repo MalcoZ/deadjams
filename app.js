@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.9 */
-const APP_VERSION = '2026.12.30.9';
+/* deadjams app, version 2026.12.30.10 */
+const APP_VERSION = '2026.12.30.10';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -2405,11 +2405,13 @@ async function openTrip(){
   trip.calm = store.get('calm', false); trip.photos = store.get('photos', true); trip.opened = performance.now();   // fills in quickly at first
   syncTrip();
   trip.last = 0; trip.raf = requestAnimationFrame(tripLoop);
+  tripDemo();
   try { trip.wake = await navigator.wakeLock?.request('screen'); } catch {}
 }
 function closeTrip(){
   if (!trip.open) return;
   if (IOS && graph && audio.routed){ try { const g = graph.pre.gain; g.cancelScheduledValues(ctx.currentTime); g.setTargetAtTime(0, ctx.currentTime, .025); } catch {} }
+  endTripDemo();
   trip.open = false; if (graph) graph.an.smoothingTimeConstant = .82;
   setTimeout(() => { if (!trip.open) cancelAnimationFrame(trip.raf); }, 320);   // keep drawing while it fades
   if (state.queue){ if (IOS && audio.routed) setTimeout(() => { if (!trip.open) ensureGraph(); }, 90); else ensureGraph(); }
@@ -2565,9 +2567,8 @@ function captureGif(now){
 let holdT = 0, held = false;
 $('#bDice').addEventListener('pointerdown', () => { held = false; clearTimeout(holdT); holdT = setTimeout(() => { held = true; startGif(); }, 550); });
 ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('#bDice').addEventListener(ev, () => clearTimeout(holdT)));
-function rollDice(){
-  if (held){ held = false; return; }
-  haptic();
+function rollDice(byDemo){
+  if (byDemo !== true){ endTripDemo(); if (held){ held = false; return; } haptic(); }
   const spinX = 360 * (2 + Math.floor(Math.random() * 2)), spinY = 360 * (2 + Math.floor(Math.random() * 2));
   diceX = Math.ceil(diceX / 360) * 360 + spinX;   // whole turns only, so it lands face-on
   diceY = Math.ceil(diceY / 360) * 360 + spinY;
@@ -2629,22 +2630,65 @@ function moveFingers(dt, tm){
   return now - lastFeel < 9000;
 }
 const tripCv = $('#tripCv');
-tripCv.addEventListener('pointerdown', e => {
-  const [x, y] = boxPoint(e); try { tripCv.setPointerCapture(e.pointerId); } catch {}
-  fingers.set(e.pointerId, { x, y, px: x, py: y, vx: 0, vy: 0, t0: performance.now(), down: true, mouse: e.pointerType === 'mouse' });
+function fingerDown(id, x, y, mouse){
+  fingers.set(id, { x, y, px: x, py: y, vx: 0, vy: 0, t0: performance.now(), down: true, mouse });
   const tm = TOUCHES[trip.T.touch] || TOUCHES.taffy;
   ringAt(x, y, 1); spawnShape(tm.shape, [x, y]); trip.L.noteT = Math.max(trip.L.noteT, .8); lastString = -1; pluckAt(x, y);
+}
+function fingerUp(id, glide){
+  const f = fingers.get(id); if (!f) return;
+  if (f.down){ const v = Math.hypot(f.vx, f.vy);
+    if (v > .3 && glide){ const c = Math.min(1, 2.4 / v); gliders.push({ x: f.x, y: f.y, vx: f.vx * c, vy: f.vy * c, life: 1.5, amt: 1 }); if (gliders.length > 3) gliders.shift(); } }
+  if (f.mouse && glide) f.down = false; else fingers.delete(id);
+}
+tripCv.addEventListener('pointerdown', e => {
+  endTripDemo();
+  const [x, y] = boxPoint(e); try { tripCv.setPointerCapture(e.pointerId); } catch {}
+  fingerDown(e.pointerId, x, y, e.pointerType === 'mouse');
 });
 tripCv.addEventListener('pointermove', e => {
   const [x, y] = boxPoint(e), f = fingers.get(e.pointerId);
   if (f){ f.x = x; f.y = y; } else if (e.pointerType === 'mouse') fingers.set(e.pointerId, { x, y, px: x, py: y, vx: 0, vy: 0, t0: performance.now(), down: false, mouse: true });
 });
-['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => tripCv.addEventListener(ev, e => {
-  const f = fingers.get(e.pointerId); if (!f) return;
-  if (f.down){ const v = Math.hypot(f.vx, f.vy);
-    if (v > .3 && ev !== 'pointercancel'){ const c = Math.min(1, 2.4 / v); gliders.push({ x: f.x, y: f.y, vx: f.vx * c, vy: f.vy * c, life: 1.5, amt: 1 }); if (gliders.length > 3) gliders.shift(); } }
-  if (f.mouse && ev === 'pointerup') f.down = false; else fingers.delete(e.pointerId);
-}));
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => tripCv.addEventListener(ev, e => fingerUp(e.pointerId, ev === 'pointerup')));
+// Like the hand on the year dial: the first time Trip out opens, a hand makes one quick swoop and then taps the dice, and the picture really answers both
+let tripShown = false, demoT = 0, demoStop = null;
+function endTripDemo(){ clearTimeout(demoT); if (demoStop) demoStop(); }
+function tripDemo(){
+  if (tripShown || reduceMotion) return;
+  demoT = setTimeout(() => {
+    if (!trip.open || !trip.T || fingers.size && [...fingers.values()].some(f => f.down)) return;
+    tripShown = true;
+    const f = $('#tripFinger'), r = $('#tripBox').getBoundingClientRect(), W = $('#tripBox').clientWidth, H = $('#tripBox').clientHeight, asp = r.width / r.height;
+    // across, down, and back up, in fractions of the picture
+    const span = Math.min(.27, 190 / W), at = u => [.5 - span + 2 * span * u, .43 - .10 * Math.sin(u * TAU)];
+    const b = $('#bDice').getBoundingClientRect(), dice = [(b.left + b.width * .5 - r.left) / r.width, (b.top + b.height * .5 - r.top) / r.height], end = at(1);
+    const APPEAR = 350, PRESS = 550, LIFT = 2050, GO = 2250, ARRIVE = 2850, TAP = 3000, RELEASE = 3180, FADE = 3500, GONE = 3900; let t0 = 0, down = false, over = false, tapped = false;
+    demoStop = () => { if (over) return; over = true; demoStop = null; f.hidden = true; if (down) fingerUp('demo', false); };
+    f.hidden = false; f.style.opacity = 0;
+    const frame = now => {
+      if (over) return;
+      if (!trip.open) return demoStop();
+      if (!t0) t0 = now;
+      const t = now - t0, press = () => { f.classList.remove('press'); void f.offsetWidth; f.classList.add('press'); };
+      let [x, y] = at(smooth3(clamp01((t - PRESS) / (LIFT - PRESS))));
+      if (t >= PRESS && t < LIFT){
+        const px = (x - .5) * asp, py = .5 - y;
+        if (!down){ down = true; press(); fingerDown('demo', px, py, false); }
+        const d = fingers.get('demo'); if (d){ d.x = px; d.y = py; }
+      } else if (t >= LIFT){
+        if (down){ fingerUp('demo', false); down = false; }
+        const k = smooth3(clamp01((t - GO) / (ARRIVE - GO)));   // over to the dice
+        x = end[0] + (dice[0] - end[0]) * k; y = end[1] + (dice[1] - end[1]) * k;
+        if (t >= TAP && !tapped){ tapped = true; press(); rollDice(true); }
+      }
+      f.style.opacity = t < APPEAR ? t / APPEAR : t > FADE ? Math.max(0, 1 - (t - FADE) / (GONE - FADE)) : 1;
+      f.style.transform = `translate(${x * W}px,${y * H}px) scale(${down || (t >= TAP && t < RELEASE) ? .88 : 1})`;
+      if (t < GONE) requestAnimationFrame(frame); else demoStop();
+    };
+    requestAnimationFrame(frame);
+  }, 1100);
+}
 tripCv.style.touchAction = 'none';
 $('#tripX').addEventListener('click', requestCloseTrip);
 $('#tripScrim').addEventListener('click', requestCloseTrip);

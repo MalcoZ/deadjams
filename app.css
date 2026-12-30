@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.9 */
+/* deadjams styles, version 2026.12.30.10 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -109,6 +109,7 @@ button{cursor:pointer}
 .dial{position:relative;padding:4px 0 6px;user-select:none}
 .finger{position:absolute;left:50%;top:58px;width:44px;height:56px;margin-left:-14px;z-index:3;pointer-events:none;opacity:0;will-change:transform,opacity}
 .finger[hidden]{display:none}
+.trip-finger{left:0;top:0!important;margin:-4px 0 0 -21px;filter:drop-shadow(0 3px 10px rgba(0,0,0,.45))}
 .finger svg{width:100%;height:100%;fill:rgba(255,255,255,.92);stroke:rgba(0,0,0,.55);stroke-width:2;stroke-linejoin:round}
 .finger .ring{position:absolute;left:9px;top:0;width:28px;height:28px;margin:-6px 0 0 -6px;border-radius:50%;border:2px solid var(--accent);opacity:0;transform:scale(.4)}
 .finger.press .ring{animation:fring .5s ease-out}
