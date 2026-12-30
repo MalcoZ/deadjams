@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.2 */
+/* deadjams styles, version 2026.12.30.3 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -316,6 +316,8 @@ body.loading .cbig.play::after{inset:18px}
 .sh-ctrls .ic.play svg{width:36px;height:36px}
 .sh-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
 body.trip-open{overflow:hidden}
+body.trip-open .bgfx,body.trip-open .word *{animation-play-state:paused!important}
+#tripX,#bDice .face,#bDice .face svg{transition:color .5s linear,border-color .5s linear,stroke .5s linear}
 
 /* Trip out */
 .tripbtn{display:inline-flex;align-items:center;justify-content:center;height:42px;padding:0 18px;border-radius:999px;border:1px solid rgba(var(--t-hi),.55);

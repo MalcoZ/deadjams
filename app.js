@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.2 */
-const APP_VERSION = '2026.12.30.2';
+/* deadjams app, version 2026.12.30.3 */
+const APP_VERSION = '2026.12.30.3';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1492,7 +1492,7 @@ $('#shShow').onclick = () => { nav.thenShow = true; closeSheet(); };
 
 /* ---------- trip out: the Driftfield engine, driven by the music ---------- */
 const trip = { open: false, raf: 0, last: 0, t: Math.random() * 100, wake: null, ok: false,
-  L: { bass: 0, mid: 0, high: 0, beat: 0, avg: .2, lastBeat: -9 }, P: null, T: null, cur: {} };
+  L: { bass: 0, mid: 0, high: 0, energy: 0, long: 0, lastBeat: -9, lastHit: -9, lastTurn: 0, turnLen: 12 }, P: null, T: null, cur: {}, side: 1, asp: 1, calm: false, quality: 1, paced: 0, frame: 0 };
 const fbuf = new Uint8Array(1024), fprev = new Uint8Array(1024);
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -1505,52 +1505,105 @@ function band(lo, hi){
 }
 const hearing = () => !!getAn();
 const canFollow = () => hearing() || aheadReady();
+// Each level is measured against the loudest it has been lately, so a quiet tape moves the picture as much as a loud one
+const peaks = [.2, .2, .2];
 function readLevels(dt){
-  const L = trip.L, t = performance.now() / 1000; let b, m, h;
+  const L = trip.L, t = performance.now() / 1000; let b, m, h, kick = false, hit = false;
   if (hearing()){
     getAn().getByteFrequencyData(fbuf);
-    b = Math.min(1, band(25, 160) * 1.5); m = Math.min(1, band(300, 2000) * 1.8); h = Math.min(1, band(4000, 12000) * 2.6);
+    b = band(25, 160); m = band(300, 2000); h = band(4000, 12000);
     // transients: how much the spectrum jumped since the last frame (snare hits, picked notes, cymbals)
     let fl = 0; const top = Math.floor(9000 / (ctx.sampleRate / 2 / fbuf.length));
     for (let k = 2; k < top; k++){ const d = fbuf[k] - fprev[k]; if (d > 0) fl += d; }
     fprev.set(fbuf); fl = fl / (top * 255) * 12;
-    L.flux = L.flux * .5 + fl * .5;
     L.favg = (L.favg || .05) * .97 + fl * .03;
-    if (fl > L.favg * 1.55 + .012 && t - (L.lastHit || 0) > .09){
-      L.hit = 1; L.lastHit = t;
-      if (Math.random() < .55) spawnShape();
-      L.hx = rand(-.55, .55); L.hy = rand(-.38, .38); L.hh = Math.random();
-    }
+    hit = fl > L.favg * 1.55 + .012;
+    L.bavg = (L.bavg || .1) * .96 + b * .04;
+    kick = b > L.bavg * 1.2 + .02;
   } else if (aheadReady() && remotePlaying()){
     const pt = playTime(), v = aheadLevels(pt);
-    b = v.bass * .95; m = v.mid * .9; h = v.high * .9;
+    b = v.bass * .7; m = v.mid * .7; h = v.high * .7;
     const nb = ahead.beats.find(x => x > ahead.lastBeatSent && x <= pt + .02 && x > pt - .12);
-    if (nb !== undefined){ ahead.lastBeatSent = nb; L.beat = 1; L.lastBeat = t; trip.beatClock = performance.now() / 1000; }
+    if (nb !== undefined){ ahead.lastBeatSent = nb; kick = true; }
     const nh = ahead.hits.find(x => x > ahead.lastHitSent && x <= pt + .02 && x > pt - .1);
-    if (nh !== undefined){ ahead.lastHitSent = nh; L.hit = 1; L.lastHit = t; if (Math.random() < .55) spawnShape(); L.hx = rand(-.55, .55); L.hy = rand(-.38, .38); L.hh = Math.random(); }
-  } else { b = .04; m = .04; h = .03; }
-  L.bass += (b - L.bass) * .35; L.mid += (m - L.mid) * .22; L.high += (h - L.high) * .35;
-  L.avg = L.avg * .96 + b * .04;
-  if (!aheadReady() && b > L.avg * 1.22 + .03 && t - L.lastBeat > .25){ L.beat = 1; L.lastBeat = t; trip.beatClock = performance.now() / 1000; }
-  L.beat *= Math.pow(.015, dt);
-  L.hit = (L.hit || 0) * Math.pow(.004, dt);
-  trip.hue = (trip.hue || 0) + L.beat * dt * 60 * (trip.T ? trip.T.hueJump : 0);
+    if (nh !== undefined){ ahead.lastHitSent = nh; hit = true; }
+  } else { b = m = h = 0; }
+  const n = [b, m, h].map((x, i) => { peaks[i] = Math.max(.12, x, peaks[i] * Math.exp(-dt / 25)); return x / peaks[i]; });
+  // rise quickly but not instantly, fall slowly: the picture swells, it never jumps
+  const ease = (from, to, up, down) => from + (to - from) * (1 - Math.exp(-dt / (to > from ? up : down)));
+  L.bass = ease(L.bass, n[0], .12, .5); L.mid = ease(L.mid, n[1], .2, .7); L.high = ease(L.high, n[2], .15, .6);
+  const e = n[0] * .4 + n[1] * .4 + n[2] * .2;
+  L.energy = ease(L.energy, e, 1.5, 2.5); L.long = ease(L.long, e, 14, 14);
+  if (kick && t - L.lastBeat > .42){ L.lastBeat = t; answer('beat', .55 + .45 * n[0]); }
+  if (hit && t - L.lastHit > .3){ L.lastHit = t; answer('hit', .5 + .5 * Math.max(n[1], n[2])); }
+  // new passage: when the band clearly lifts or settles, or after a while anyway, change how the picture answers
+  const since = t - L.lastTurn, lean = L.energy - L.long;
+  if (e > .02 && (since > L.turnLen || (since > 7 && Math.abs(lean) > .16))) newPassage(lean, t);
+}
+
+/* How the picture answers the music. Every passage deals two answers to the beat and two to the picked notes and
+   cymbals, from this list, never the ones just used. Each is a soft push that eases in and out. */
+const M = {}, MT = {};   // current value and where it is heading
+const CH = { pull: 1.3, turn: 1.6, windX: 1.5, windY: 1.5, ink: .9, ripple: 1.4, melt: 2.6, tint: 3, stir: 1.8, stars: .8, eddy: 1.2 };   // seconds to settle
+Object.keys(CH).forEach(k => { M[k] = 0; MT[k] = 0; });
+const push = (k, v, lim) => { MT[k] = Math.max(-lim, Math.min(lim, MT[k] + v)); };
+const eddy = { x: 0, y: 0 };
+const ANSWERS = {
+  beat: {
+    breatheIn: a => push('pull', 1.0 * a, 1.6), breatheOut: a => push('pull', -.8 * a, 1.3),
+    turn: a => push('turn', .9 * a * trip.side, 1.5),
+    sway: a => { trip.side = -trip.side; push('windX', 1.1 * a * trip.side, 1.5); },
+    lift: a => push('windY', .9 * a, 1.4),
+    deepen: a => push('ink', .5 * a, .8),
+    melt: a => push('melt', .07 * a * trip.side, .16),
+    stir: a => push('stir', .5 * a, .9)
+  },
+  hit: {
+    bloom: () => spawnShape(0), ring: () => spawnShape(1), triangle: () => spawnShape(2), dots: () => spawnShape(3),
+    shimmer: a => push('ripple', .4 * a, .7),
+    eddy: a => { if (Math.abs(M.eddy) < .15){ eddy.x = rand(-.5, .5) * Math.min(1, trip.asp); eddy.y = rand(-.4, .4); } push('eddy', a * (eddy.x > 0 ? 1 : -1), 1.4); },
+    tint: a => push('tint', .035 * a * trip.side, .08),
+    stars: a => push('stars', .7 * a, 1.2)
+  }
+};
+const hand = { beat: ['sway', 'deepen'], hit: ['bloom', 'shimmer'] }; 
+function answer(kind, amt){
+  // leave room: some beats and most notes pass without an answer
+  if (Math.random() < (kind === 'beat' ? .25 : .5)) return;
+  ANSWERS[kind][hand[kind][Math.random() < .65 ? 0 : 1]](amt * rand(.6, 1) * (trip.calm ? .4 : 1));
+}
+const wander = { palette: 0, terrain: 0, dream: 0, gravity: 0, flow: 0 }, wanderT = { ...wander };
+function newPassage(lean, t){
+  const L = trip.L; L.lastTurn = t; L.turnLen = rand(14, 26); trip.side = Math.random() < .5 ? -1 : 1;
+  for (const k of ['beat', 'hit']){
+    const fresh = Object.keys(ANSWERS[k]).filter(x => !hand[k].includes(x)).sort(() => Math.random() - .5);
+    hand[k] = [fresh[0], fresh[1]];
+  }
+  // a lift opens the picture up, a lull lets it settle; the colors move to a neighboring theme
+  const w = lean > .08 ? 1 : lean < -.08 ? -1 : 0;
+  wanderT.palette = rand(-.1, .1); wanderT.terrain = w * .1 + rand(-.14, .14); wanderT.dream = -w * .08 + rand(-.18, .18);
+  wanderT.gravity = rand(-.16, .16); wanderT.flow = w * .12 + rand(-.1, .1);
+}
+function easeAnswers(dt){
+  for (const k in CH){ MT[k] *= Math.exp(-dt / CH[k]); M[k] += (MT[k] - M[k]) * (1 - Math.exp(-dt / .28)); }
+  const k = 1 - Math.exp(-dt / 5); for (const x in wander) wander[x] += (wanderT[x] - wander[x]) * k;
 }
 
 const spawnU = new Float32Array(16), spawnCol = new Float32Array(12); let spawnI = 0;
 for (let i = 0; i < 4; i++) spawnU[i * 4 + 2] = 99;
-function spawnShape(){
-  if (!trip.T) return;
+function spawnShape(kind){
+  if (!trip.T || spawnU[spawnI * 4 + 2] < 1.2) return;   // all four are still blooming: let them finish
   const j = spawnI; spawnI = (spawnI + 1) % 4;
-  spawnU.set([rand(-.6, .6), rand(-.4, .4), 0, Math.floor(Math.random() * 4)], j * 4);
-  spawnCol.set(paletteAt((trip.P.palette + .2 + Math.random() * .6) % 1)[Math.floor(Math.random() * 4)], j * 3);
+  spawnU.set([rand(-.45, .45) * trip.asp, rand(-.42, .42), 0, kind === undefined ? Math.floor(Math.random() * 4) : kind], j * 4);
+  spawnCol.set(trip.cur.pal[Math.floor(Math.random() * 4)], j * 3);
 }
+// Driftfield's themes, mixed deeper: no pastels and no neon, so overlapping light stays rich instead of going pale
 const DF_PALETTES = [
-  ['#ff4fd8', '#8a5cff', '#3b6bff', '#ffa3e8'], ['#00e5ff', '#1a6bff', '#0fd1a0', '#8cf6ff'], ['#39ff9c', '#00c2ff', '#b066ff', '#d8ff6b'],
-  ['#ffc857', '#ff7a59', '#e8506e', '#ffe3a3'], ['#ff3b30', '#ff9500', '#ffd60a', '#b0306a'], ['#ff5c9a', '#ffa54f', '#5cf2a0', '#8d7bff'],
-  ['#3fae6a', '#a6d93b', '#e3c26a', '#5f9c8c'], ['#9ccfff', '#7fb6ff', '#5a8dff', '#a993ff'], ['#e07a2e', '#22b8ad', '#f4b06a', '#3f8fa0'],
-  ['#c6ff00', '#00ff95', '#ff00c8', '#00b3ff'], ['#ffc65c', '#e0a83c', '#b0762c', '#ff9f4a'], ['#ff6b6b', '#feca57', '#7a4cff', '#ff9ff3'],
-  ['#d9203a', '#ff6a3d', '#7a2a9c', '#ff9a6b'],
+  ['#a83a90', '#5f3fae', '#2d4fa6', '#8a3f86'], ['#0f8296', '#1f4f9c', '#137a62', '#2c7f94'], ['#23966a', '#1c7699', '#6a45a8', '#6f8f3c'],
+  ['#b5802f', '#ab4f38', '#8f3450', '#a3693a'], ['#a62f26', '#b0601a', '#a07a1f', '#6f2552'], ['#a63f68', '#a8682f', '#348a62', '#5b4fa4'],
+  ['#2c7b4a', '#6b8730', '#8f7638', '#3f6f64'], ['#2f7aa8', '#3a68a4', '#33509e', '#64559f'], ['#a65826', '#1b7f77', '#a3703c', '#2a687a'],
+  ['#75891f', '#1c8a5c', '#92297a', '#1f6f9e'], ['#a87c2e', '#8c6526', '#774f22', '#a86432'], ['#a84545', '#a37e2c', '#523a9e', '#9c4f8c'],
+  ['#8f2233', '#a84a2c', '#5b2672', '#96502f'],
 ].map(p => p.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)));
 const smooth3 = x => x * x * (3 - 2 * x);
 function paletteAt(s){
@@ -1572,16 +1625,14 @@ function randomTrip(){
   const ch = pick(TRIP_CHARACTERS), r = k => rand(ch[k][0], ch[k][1]);
   return { character: ch.name, palette: Math.random(), terrain: r('terrain'), backdrop: rand(.2, 1), glow: r('glow'), gravity: r('gravity'),
     dream: r('dream'), flow: r('flow'), turb: r('turb'), trails: r('trails'), ripples: r('ripples'),
-    // how each roll answers the music
-    sym: Math.random() < .1 ? pick([3, 4, 5, 6, 8]) : 0, mirror: Math.random() < .05 ? 1 : 0,
-    punch: rand(.035, .13), flash: rand(.18, .65), twist: rand(0, 1.5) * (Math.random() < .5 ? -1 : 1),
-    shock: rand(0, .5), hueJump: pick([0, 0, 0, .0015, .003]), splash: rand(.4, 1.4), splashSize: rand(25, 140), ring: rand(0, .6),
     // what your finger or mouse does, as in Driftfield: stir most often, the swirl only now and then
     touchMode: (r => r < .4 ? 0 : r < .62 ? 2 : r < .8 ? 3 : r < .94 ? 4 : 1)(Math.random()), brush: rand(.15, .6) };
 }
 function derive(){
-  const P = trip.P, c = trip.cur, t = P.terrain, gv = P.gravity, dd = P.dream, m = x => .4 + 1.2 * x;
-  c.pal = paletteAt(P.palette);
+  // the roll, plus where the music has wandered it
+  const P = trip.P, c = trip.cur, w = wander, m = x => .4 + 1.2 * x;
+  const t = clamp01(P.terrain + w.terrain), gv = clamp01(P.gravity + w.gravity), dd = clamp01(P.dream + w.dream);
+  c.pal = paletteAt(P.palette + w.palette);
   let d = c.pal[0], dl = 9;
   c.pal.forEach(cc => { const l = cc[0] * .3 + cc[1] * .59 + cc[2] * .11; if (l < dl){ dl = l; d = cc; } });
   c.back = d.map(v => Math.min(.22, v * (.022 + .09 * P.backdrop) / Math.max(.05, dl)));
@@ -1591,7 +1642,7 @@ function derive(){
   c.glow = (.6 + .28 * dd) * (1 - .25 * t) * m(P.glow);
   c.ink = (.95 - .2 * Math.max(0, gv - .6)) * (.7 + .6 * P.glow);
   c.sat = 1.32 - .18 * dd;
-  c.speed = (.85 + .25 * t) * (1 - .35 * dd) * m(P.flow);
+  c.speed = (.85 + .25 * t) * (1 - .35 * dd) * m(clamp01(P.flow + w.flow));
   c.ripple = Math.min(1.6, Math.max(0, Math.max(0, (dd - .12) / .88) * m(P.ripples) + (P.ripples - .5) * .5));
 }
 // As in Driftfield: render a tiny copy of the picture, read the colors behind each button, and ease toward them
@@ -1614,7 +1665,7 @@ function paletteBright(){
   const mx = Math.max(...top) || 1; return top.map(v => v / mx * .95);
 }
 function sampleBehind(now){
-  if (now - sampT < 220) return;
+  if (now - sampT < 500) return;   // reading pixels back makes the GPU wait, so do it rarely; CSS smooths the steps
   sampT = now;
   if (!tiny){
     const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -1643,7 +1694,7 @@ function sampleBehind(now){
   };
   [['x', $('#tripX')], ['d', $('#bDice')]].forEach(([k, el]) => {
     const raw = region(el), target = raw ? vivid(raw, fb) : fb;
-    tintC[k] = tintC[k] ? tintC[k].map((v, i) => v + (target[i] - v) * .14) : target;
+    tintC[k] = tintC[k] ? tintC[k].map((v, i) => v + (target[i] - v) * .3) : target;
     const pre = k === 'x' ? '--cx' : '--cd';
     el.style.setProperty(pre, rgbStr(tintC[k])); el.style.setProperty(pre + 'l', rgbStr(lighten(tintC[k])));
   });
@@ -1655,116 +1706,125 @@ function tintFromPalette(){
   $('#trip').style.setProperty('--cd', tr(base)); $('#trip').style.setProperty('--cdl', tr(light));
 }
 
-let gl = null, simP, dispP, copyP, simA, simB, texType, floorAmt;
+let gl = null, fieldP, simP, bloomP, dispP, copyP, field, bloom, simA, simB, texType, floorAmt;
 const VS = `attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
 const COMMON = `precision highp float;varying vec2 v;uniform float uAspect,uTime;uniform vec3 uP0,uP1,uP2,uP3;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1.,0.)),u.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),u.x),u.y);}
 float fbm(vec2 p){float s=0.,a=.5;mat2 r=mat2(.8,.6,-.6,.8);for(int i=0;i<4;i++){s+=a*noise(p);p=r*p*2.03+3.1;a*=.5;}return s;}
+float fbm3(vec2 p){float s=0.,a=.5;mat2 r=mat2(.8,.6,-.6,.8);for(int i=0;i<3;i++){s+=a*noise(p);p=r*p*2.03+3.1;a*=.5;}return s;}
 uniform float uHue;
 vec3 pal(float x){x=fract(x+uHue)*4.;float i=floor(x),f=smoothstep(0.,1.,fract(x));
   vec3 a=i<1.?uP0:i<2.?uP1:i<3.?uP2:uP3;vec3 c=i<1.?uP1:i<2.?uP2:i<3.?uP3:uP0;return mix(a,c,f);}
 float luma(vec3 c){return dot(c,vec3(.299,.587,.114));}`;
-const SIM_FS = `uniform sampler2D uPrev;uniform vec2 uTexel;
-uniform vec4 uSpawn[4];uniform vec3 uSpawnCol[4];uniform vec4 uPtr[8];uniform float uBrush,uTM,uTouchK;
-uniform float uMorph,uGlow,uDensity,uChaos,uDecay,uFloor,uStep,uInk,uPull,uSpin,uStars,uBeat,uBeatR,uRing,uHit,uSplash,uSplashSize,uHitHue;uniform vec2 uHitPos;
+// The noise that shapes the clouds and currents is the costly part, and it is smooth and slow. So it is worked out
+// on its own small texture every other frame, and everything else just reads it. R,G: current. B: ink shape. A: color drift.
+const FIELD_FS = `uniform float uMorph,uDensity,uChaos;
 void main(){
-  vec2 uv=v;vec2 as=vec2(uAspect,1.);vec2 p=(uv-.5)*as;float t=uTime;
-  float fr=mix(1.,3.5,uDensity);
-  vec2 q=vec2(fbm(p*1.3+vec2(0.,t*.04)),fbm(p*1.3+vec2(5.2,1.3)-t*.035));
+  vec2 p=(v-.5)*vec2(uAspect,1.);float t=uTime,fr=mix(1.,3.5,uDensity);
+  vec2 q=vec2(fbm3(p*1.3+vec2(0.,t*.04)),fbm3(p*1.3+vec2(5.2,1.3)-t*.035));
   vec2 pp=p*fr+q*(1.+uChaos*3.)+t*.03;float e=.02;
-  float n0=fbm(pp),nx=fbm(pp+vec2(e,0.)),ny=fbm(pp+vec2(0.,e));
-  vec2 flow=vec2(ny-n0,n0-nx)/e*(.0005+uChaos*.0026);
-  float bs=sqrt(28./uBrush);float paint=0.;
-  for(int i=0;i<8;i++){vec4 pt=uPtr[i];vec2 d=p-pt.xy;float f=exp(-dot(d,d)*uBrush);float sp=length(pt.zw);float on=min(1.,sp*60.);
-    if(uTM<.5) flow+=pt.zw*f*.5+vec2(-d.y,d.x)*f*sp*1.5/bs;
-    else if(uTM<1.5) flow+=vec2(-d.y,d.x)*f*on*(.25+sp*2.)*uTouchK/bs;
-    else if(uTM<2.5) flow+=pt.zw*f*.2;
-    else if(uTM<3.5) flow-=d*f*on*.22*uTouchK;
-    else {flow+=pt.zw*f*.25;paint+=f*on;}
-  }
+  float n0=fbm3(pp),nx=fbm3(pp+vec2(e,0.)),ny=fbm3(pp+vec2(0.,e));
+  vec2 cur=vec2(ny-n0,n0-nx)/e;
+  float w0=1.-smoothstep(0.,.5,uMorph),w2=smoothstep(.5,1.,uMorph),w1=1.-w0-w2,val=0.;
+  if(w0>.001) val+=smoothstep(.3,.72,fbm(p*fr*1.4+q*2.+t*.05))*w0;
+  if(w1>.001){vec2 wq=p*fr*1.1+vec2(fbm3(p*fr*.8+q*3.+t*.03),fbm3(p*fr*.8-q*3.-t*.025))*2.4;
+    val+=pow(1.-abs(sin(fbm3(wq)*9.+t*.2)),3.)*w1*.9;}
+  if(w2>.001){float rd=0.,amp=.55;vec2 rp=p*fr*1.6+q*1.5*(1.+uChaos)+t*.02;
+    for(int i=0;i<4;i++){float n=1.-abs(noise(rp)*2.-1.);rd+=n*n*amp;rp=mat2(.8,.6,-.6,.8)*rp*2.1+1.7;amp*=.5;}
+    val+=smoothstep(.22,.72,rd)*w2;}
+  gl_FragColor=vec4(cur/8.+.50196,val,q.y);
+}`;
+const SIM_FS = `uniform sampler2D uPrev,uField;uniform vec2 uTexel,uWind;
+uniform vec4 uSpawn[4];uniform vec3 uSpawnCol[4];uniform vec4 uPtr[8];uniform vec4 uEddy;uniform float uBrush,uTM,uTouchK,uTouching;
+uniform float uGlow,uDensity,uChaos,uDecay,uFloor,uStep,uInk,uPull,uSpin,uStars;
+void main(){
+  vec2 uv=v,as=vec2(uAspect,1.),p=(uv-.5)*as;float t=uTime;
+  vec4 fd=texture2D(uField,uv);
+  vec2 flow=(fd.rg-.50196)*8.*(.0005+uChaos*.0026)+uWind;
+  vec2 ed=p-uEddy.xy;flow+=vec2(-ed.y,ed.x)*exp(-dot(ed,ed)*uEddy.w)*uEddy.z;
+  float paint=0.;
+  if(uTouching>.5){float bs=sqrt(28./uBrush);
+    for(int i=0;i<8;i++){vec4 pt=uPtr[i];vec2 d=p-pt.xy;float f=exp(-dot(d,d)*uBrush);float sp=length(pt.zw);float on=min(1.,sp*60.);
+      if(uTM<.5) flow+=pt.zw*f*.5+vec2(-d.y,d.x)*f*sp*1.5/bs;
+      else if(uTM<1.5) flow+=vec2(-d.y,d.x)*f*on*(.25+sp*2.)*uTouchK/bs;
+      else if(uTM<2.5) flow+=pt.zw*f*.2;
+      else if(uTM<3.5) flow-=d*f*on*.22*uTouchK;
+      else {flow+=pt.zw*f*.25;paint+=f*on;}
+    }}
   flow*=uStep;
   float ang=uSpin*.004*uStep;float z=1.+uPull*.004*uStep;float ca=cos(ang),sa=sin(ang);
   vec2 suv=(mat2(ca,-sa,sa,ca)*p*z-flow)/as+.5;
   vec3 prev=texture2D(uPrev,suv).rgb*.6+(texture2D(uPrev,suv+vec2(uTexel.x,0.)).rgb+texture2D(uPrev,suv-vec2(uTexel.x,0.)).rgb+
     texture2D(uPrev,suv+vec2(0.,uTexel.y)).rgb+texture2D(uPrev,suv-vec2(0.,uTexel.y)).rgb)*.1;
   prev=max(prev*uDecay-uFloor,0.);
-  float w0=1.-smoothstep(0.,.5,uMorph),w2=smoothstep(.5,1.,uMorph),w1=1.-w0-w2;
-  float a0=fbm(p*fr*1.4+q*2.+t*.05);float r=length(p);
-  vec2 wq=p*fr*1.1+vec2(fbm(p*fr*.8+q*3.+t*.03),fbm(p*fr*.8-q*3.-t*.025))*2.4;
-  float a1=pow(1.-abs(sin(fbm(wq)*9.+t*.2)),3.);
-  float rd=0.,amp=.55;vec2 rp=p*fr*1.6+q*1.5*(1.+uChaos)+t*.02;
-  for(int i=0;i<4;i++){float n=1.-abs(noise(rp)*2.-1.);rd+=n*n*amp;rp=mat2(.8,.6,-.6,.8)*rp*2.1+1.7;amp*=.5;}
-  float a2=smoothstep(.22,.72,rd);
-  float val=smoothstep(.3,.72,a0)*w0+a1*w1*.9+a2*w2;
-  float ink=smoothstep(.6-.1*uDensity,.88,val)*(.028+.045*uGlow)*uStep*uInk;
-  vec3 col=prev+pal(val*1.1+r*.35+q.y*.6+t*.01)*ink;
-  col+=pal(t*.03+q.x*.8)*min(paint,1.)*.007*uStep*min(uTouchK,1.);
-  // each beat sends a ring of light outward from the middle
-  col+=pal(t*.05+r*.8)*exp(-pow((r-uBeatR)*16.,2.))*uBeat*.07*uRing;
-  // every transient splashes fresh color somewhere new
-  vec2 hd=p-uHitPos;col+=pal(uHitHue)*exp(-dot(hd,hd)*uSplashSize)*uHit*.06*uSplash;
-  // Driftfield's shapes: a bloom, a widening ring, a turning triangle, or a scatter of dots
+  float r=length(p);
+  float ink=smoothstep(.5-.1*uDensity,.86,fd.b)*(.028+.045*uGlow)*uStep*uInk;
+  vec3 col=prev+pal(fd.b*1.1+r*.35+fd.a*1.5+t*.01)*ink;
+  if(paint>0.) col+=pal(t*.03+fd.a*.8)*min(paint,1.)*.007*uStep*min(uTouchK,1.);
+  // Driftfield's shapes: a bloom, a widening ring, a turning triangle, or a scatter of dots, carried off by the current
   for(int i=0;i<4;i++){vec4 sp=uSpawn[i];float age=sp.z;
-    if(age<3.){vec2 d=p-sp.xy;float fade=smoothstep(0.,.25,age)*(1.-smoothstep(1.,3.,age));float sh=0.;
-      if(sp.w<.5) sh=exp(-dot(d,d)*70.);
-      else if(sp.w<1.5){float rr=.03+age*.06;sh=exp(-pow((length(d)-rr)*110.,2.));}
-      else if(sp.w<2.5){float a=atan(d.y,d.x)+age*.8;float k=.5/cos(mod(a,2.0944)-1.0472);sh=exp(-pow((length(d)/(.06*k)-1.)*12.,2.))*exp(-dot(d,d)*22.);}
+    if(age<3.){vec2 d=p-sp.xy;float fade=smoothstep(0.,.5,age)*(1.-smoothstep(1.2,3.,age));float sh=0.;
+      if(sp.w<.5) sh=exp(-dot(d,d)*60.);
+      else if(sp.w<1.5){float rr=.03+age*.05;sh=exp(-pow((length(d)-rr)*90.,2.));}
+      else if(sp.w<2.5){float a=atan(d.y,d.x)+age*.6;float k=.5/cos(mod(a,2.0944)-1.0472);sh=exp(-pow((length(d)/(.055*k)-1.)*12.,2.))*exp(-dot(d,d)*25.);}
       else {vec2 gg=d*45.;vec2 fr2=fract(gg)-.5;sh=step(.82,hash(floor(gg)+sp.xy*13.))*exp(-dot(fr2,fr2)*28.)*exp(-dot(d,d)*40.);}
       col+=uSpawnCol[i]*sh*fade*.03*uStep;}}
-  vec2 cell=floor(uv/uTexel*.5);float h=fract(sin(dot(cell*.0173+floor(t*2.)*.731,vec2(12.9898,78.233)))*43758.5453);
-  col+=step(1.-.0012*(.3+uDensity),h)*(.05+.06*uGlow)*uStep*uStars*vec3(.9,.95,1.);
+  if(uStars>.02){vec2 cell=floor(uv/uTexel*.5);float h=fract(sin(dot(cell*.0173+floor(t*2.)*.731,vec2(12.9898,78.233)))*43758.5453);
+    col+=step(1.-.0009*(.3+uDensity),h)*(.05+.06*uGlow)*uStep*uStars*pal(h*917.);}
   gl_FragColor=vec4(min(col,vec3(4.)),1.);
 }`;
+// the soft glow, gathered once on a small texture
+const BLOOM_FS = `uniform sampler2D uSim;uniform vec2 uTexel;uniform float uR;
+void main(){vec3 b=vec3(0.);
+  for(int i=0;i<12;i++){float a=float(i)*.5236+.26;float k=i<6?1.:2.3;b+=texture2D(uSim,v+vec2(cos(a),sin(a))*uTexel*uR*k).rgb;}
+  gl_FragColor=vec4(b/12.,1.);
+}`;
 const DISPLAY_FS = `uniform vec4 uTouch[6];uniform float uTouchAmp;
-uniform sampler2D uImg;uniform float uImgAmt,uImgAsp;
+uniform sampler2D uSim,uBloom,uField,uImg;uniform float uImgAmt,uImgAsp,uGlow,uRipple,uSat,uExpo,uSwell;uniform vec3 uBack;
 vec2 cover(vec2 uv,float ia){float s=uAspect/ia;vec2 c=uv-.5;if(s>1.)c.y/=s;else c.x*=s;return c+.5;}
-uniform sampler2D uSim;uniform vec2 uTexel;uniform float uGlow,uRipple,uSat,uExpo,uKick,uPunch,uFlash,uSym,uMirror,uShock,uHit,uHitR;uniform vec3 uBack;uniform vec2 uHitPos;
+// Keep every bright area colorful and none of it glaring: where light piles up, pull it away from white, then roll it off
+vec3 grade(vec3 c){
+  float mx=max(max(c.r,c.g),c.b)+1e-4,mn=min(min(c.r,c.g),c.b),s=(mx-mn)/mx;
+  float want=.62*smoothstep(.1,.5,mx);
+  c=mix(c,pal(mx*.6+uTime*.01)*mx*1.3,(1.-smoothstep(.04,.24,s))*smoothstep(.1,.4,mx)*.75);
+  mx=max(max(c.r,c.g),c.b)+1e-4;mn=min(min(c.r,c.g),c.b);s=(mx-mn)/mx;
+  c=max(mx-(mx-c)*clamp(want/max(s,.05),1.,4.),0.);
+  float l=luma(c)+1e-4,l2=l<.22?l:.22+.2*(1.-exp(-(l-.22)/.2));c*=l2/l;
+  mx=max(max(c.r,c.g),c.b)+1e-4;float m2=mx<.5?mx:.5+.28*(1.-exp(-(mx-.5)/.28));
+  return c*m2/mx;
+}
 void main(){
-  vec2 uv=(v-.5)*(1.-uKick*uPunch)+.5;
-  vec2 kp=(uv-.5)*vec2(uAspect,1.);
-  if(uMirror>.5) kp.x=abs(kp.x);
-  if(uSym>1.5){float a=atan(kp.y,kp.x)+uTime*.015;float rr=length(kp);float seg=6.28318/uSym;a=mod(a,seg);a=abs(a-seg*.5);kp=vec2(cos(a),sin(a))*rr;}
-  // a shockwave rolls out from each transient
-  vec2 sd=kp-uHitPos;float sl=length(sd)+1e-3;
-  kp+=sd/sl*sin((sl-uHitR)*55.)*exp(-abs(sl-uHitR)*9.)*uHit*uShock*.018;
-  uv=kp/vec2(uAspect,1.)+.5;
-  vec2 pr=(uv-.5)*vec2(uAspect,1.);
-  vec2 tdir=vec2(0.);
-  for(int i=0;i<6;i++){vec4 tc=uTouch[i];vec2 d=pr-tc.xy;float dl=length(d)+1e-3;float ring=tc.z*.5;
-    tdir+=d/dl*sin((dl-ring)*75.)*exp(-abs(dl-ring)*12.)*exp(-tc.z*1.5)*tc.w;}
-  uv+=tdir*.007*uTouchAmp/vec2(uAspect,1.);
-  vec2 rw=vec2(fbm(pr*2.6+vec2(uTime*.12,0.)),fbm(pr*2.6+vec2(5.,-uTime*.1)));
-  vec2 rdir=vec2(sin(rw.x*16.+uTime*1.2),cos(rw.y*16.-uTime))*.7;
-  uv+=rdir*uRipple*.007/vec2(uAspect,1.);
-  vec3 base=texture2D(uSim,uv).rgb;vec3 b=vec3(0.);float R=2.+uGlow*7.;
-  for(int i=0;i<12;i++){float a=float(i)*.5236+.26;float k=i<6?1.:2.3;b+=texture2D(uSim,uv+vec2(cos(a),sin(a))*uTexel*R*k).rgb;}
-  b/=12.;
-  vec3 col=base+b*uGlow*(1.1+uKick*1.2);
-  // tone map on the brightest channel, so bright areas stay colorful instead of washing out to white
+  vec2 as=vec2(uAspect,1.),uv=v,pr=(uv-.5)*as;float t=uTime,tl=0.;
+  if(uTouchAmp>0.){vec2 td=vec2(0.);
+    for(int i=0;i<6;i++){vec4 tc=uTouch[i];if(tc.z<4.){vec2 d=pr-tc.xy;float dl=length(d)+1e-3;float ring=tc.z*.5;
+      td+=d/dl*sin((dl-ring)*75.)*exp(-abs(dl-ring)*12.)*exp(-tc.z*1.5)*tc.w;}}
+    uv+=td*.007*uTouchAmp/as;tl=(td.x+td.y)*.06;}
+  // dream ripples: a wandering, water-like shimmer with no center
+  vec2 w1=sin(pr.yx*vec2(5.3,4.1)+vec2(t*.5,-t*.43))+.6*sin(pr*vec2(7.9,9.1)+vec2(-t*.31,t*.37));
+  vec2 rd=sin(pr*vec2(8.,7.)+w1*3.1+vec2(t*1.2,-t))*.7;
+  uv+=rd*uRipple*.007/as;
+  vec3 col=texture2D(uSim,uv).rgb+texture2D(uBloom,uv).rgb*uGlow*1.15;
   float mx=max(max(col.r,col.g),col.b)+1e-4;col*=(1.-exp(-mx*uExpo))/mx;
   col=max(mix(vec3(luma(col)),col,uSat),0.);
-  col*=1.+(rdir.x+rdir.y)*uRipple*.05;
-  vec2 p=(uv-.5)*vec2(uAspect,1.);
-  if(uImgAmt>.002){
-    vec2 iw=vec2(fbm(p*1.1+vec2(uTime*.02,0.)),fbm(p*1.1+vec2(4.,-uTime*.02)))-.5;
+  col*=1.+(rd.x+rd.y)*uRipple*.05+tl+uSwell;
+  if(uImgAmt>.002){vec2 p=(uv-.5)*as;
+    vec2 iw=vec2(fbm3(p*1.1+vec2(t*.02,0.)),fbm3(p*1.1+vec2(4.,-t*.02)))-.5;
     vec3 im=texture2D(uImg,cover(uv+iw*.035,uImgAsp)).rgb;float li=luma(im);
-    vec3 tint=mix(im,pal(li*1.2+uTime*.01)*(.2+1.1*li),.62);
-    float mk=smoothstep(.36,.68,fbm(p*1.5+iw*1.5+vec2(-uTime*.013,uTime*.009)));
-    float ia=clamp(mk*uImgAmt*(.4+.75*li)*(1.+.6*uKick),0.,.8);
-    col=mix(col,1.-(1.-col)*(1.-tint),ia);
+    vec3 tint=mix(im,pal(li*1.2+t*.01)*(.2+1.1*li),.62);
+    float mk=smoothstep(.36,.68,fbm3(p*1.5+iw*1.5+vec2(-t*.013,t*.009)));
+    col=mix(col,1.-(1.-col)*(1.-tint),clamp(mk*uImgAmt*(.4+.75*li),0.,.8));
   }
-  col+=uBack*(.7+.6*fbm(p*.9+vec2(uTime*.008,-uTime*.006)))*(1.-clamp(luma(col)*2.2,0.,1.));
-  vec2 vu=uv-.5;col*=1.-dot(vu,vu);
-  col*=1.+uKick*uFlash+uHit*uFlash*.4;
-  col+=(hash(uv*vec2(1013.,997.)+fract(uTime*7.)*31.)-.5)*.022;
+  col+=uBack*(.5+2.4*texture2D(uField,uv).a*texture2D(uField,uv).a+.8*smoothstep(.2,.8,texture2D(uField,uv).b))*(1.-clamp(luma(col)*2.2,0.,1.));
+  vec2 vu=uv-.5;col=grade(col*(1.-dot(vu,vu)));
+  col+=(hash(v*vec2(1013.,997.)+fract(t*7.)*31.)-.5)*.018;
   gl_FragColor=vec4(max(col,0.),1.);
 }`;
 const COPY_FS = `uniform sampler2D uT;void main(){gl_FragColor=texture2D(uT,v);}`;
 function glInit(){
   const cv = $('#tripCv');
-  gl = cv.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
+  gl = cv.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'low-power' });
   if (!gl) return false;
   const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
   const prog = fs => {
@@ -1772,9 +1832,9 @@ function glInit(){
     gl.bindAttribLocation(pr, 0, 'p'); gl.linkProgram(pr);
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
     const c = {}, L = n => (n in c) ? c[n] : (c[n] = gl.getUniformLocation(pr, n));
-    return { pr, v4a: (n, a) => gl.uniform4fv(L(n), a), v3a: (n, a) => gl.uniform3fv(L(n), a), f: (n, x) => gl.uniform1f(L(n), x), v2: (n, x, y) => gl.uniform2f(L(n), x, y), v3: (n, a) => gl.uniform3f(L(n), a[0], a[1], a[2]), i: (n, x) => gl.uniform1i(L(n), x) };
+    return { pr, gl4: (n, a, b, x, y) => gl.uniform4f(L(n), a, b, x, y), v4a: (n, a) => gl.uniform4fv(L(n), a), v3a: (n, a) => gl.uniform3fv(L(n), a), f: (n, x) => gl.uniform1f(L(n), x), v2: (n, x, y) => gl.uniform2f(L(n), x, y), v3: (n, a) => gl.uniform3f(L(n), a[0], a[1], a[2]), i: (n, x) => gl.uniform1i(L(n), x) };
   };
-  try { simP = prog(SIM_FS); dispP = prog(DISPLAY_FS); copyP = prog(COPY_FS); } catch (e) { console.error(e); return false; }
+  try { fieldP = prog(FIELD_FS); simP = prog(SIM_FS); bloomP = prog(BLOOM_FS); dispP = prog(DISPLAY_FS); copyP = prog(COPY_FS); } catch (e) { console.error(e); return false; }
   const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -1883,84 +1943,105 @@ function renderPhotoCredits(){
 function tripResize(){
   const cv = $('#tripCv'), r = $('#tripBox').getBoundingClientRect();
   tripSize = { w: r.width, h: r.height };
-  const dpr = Math.min(devicePixelRatio || 1, 2) * (mq.matches ? .8 : 1);
-  cv.width = Math.max(2, Math.round(r.width * dpr)); cv.height = Math.max(2, Math.round(r.height * dpr));
-  const sw = Math.max(2, Math.min(1000, Math.floor(cv.width * .55))), sh = Math.max(2, Math.round(sw * cv.height / cv.width));
+  // The picture is all soft light, so it doesn't need every pixel of a sharp screen. Slower devices step down further (see tripPace).
+  const q = trip.quality, area = Math.max(1, r.width * r.height), sharp = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(1.1e6 / area)) * q;
+  cv.width = Math.max(2, Math.round(r.width * sharp)); cv.height = Math.max(2, Math.round(r.height * sharp));
+  trip.asp = cv.width / cv.height;
+  const ss = Math.min(.62, Math.sqrt(210000 * q / (cv.width * cv.height)));
+  const sw = Math.max(2, Math.round(cv.width * ss)), sh = Math.max(2, Math.round(cv.height * ss));
   if (simA && simA.w === sw && simA.h === sh) return;
   const a = makeTarget(sw, sh), b = makeTarget(sw, sh);
   if (simA){
     gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb); gl.viewport(0, 0, sw, sh); gl.useProgram(copyP.pr);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, simA.tex); copyP.i('uT', 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    [simA, simB].forEach(t => { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); });
+    [simA, simB, field, bloom].forEach(t => { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); });
   }
-  simA = a; simB = b;
+  simA = a; simB = b; trip.fieldFresh = false;
+  field = makeTarget(Math.ceil(sw / 2), Math.ceil(sh / 2)); bloom = makeTarget(Math.ceil(sw / 3), Math.ceil(sh / 3));
+}
+// If frames keep arriving late, draw fewer pixels
+function tripPace(gap){
+  if (gap > .25) return;
+  trip.gap = (trip.gap || .016) * .97 + gap * .03;
+  if (++trip.paced < 150) return;
+  if (trip.gap > .024 && trip.quality > .5){ trip.quality = Math.max(.5, trip.quality * .8); trip.paced = 0; trip.gap = .016; tripResize(); }
 }
 function setPal(P){ P.v3('uP0', trip.cur.pal[0]); P.v3('uP1', trip.cur.pal[1]); P.v3('uP2', trip.cur.pal[2]); P.v3('uP3', trip.cur.pal[3]); }
+function bindTex(unit, tex){ gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); }
+function drawTo(target, P){
+  const cv = $('#tripCv');
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target ? target.fb : null); gl.viewport(0, 0, target ? target.w : cv.width, target ? target.h : cv.height);
+  gl.useProgram(P.pr); P.f('uAspect', cv.width / cv.height); P.f('uTime', trip.t);
+}
+const quad4 = () => gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 function tripLoop(now){
   if (!trip.open && !$('#trip').classList.contains('closing')) return;
   trip.raf = requestAnimationFrame(tripLoop);
-  const dt = Math.min(.05, trip.last ? (now - trip.last) / 1000 : .016); trip.last = now;
+  const gap = trip.last ? (now - trip.last) / 1000 : .016, playing = remotePlaying();
+  if (gap < (playing ? .0145 : .03)) return;   // at most 60 frames a second on fast screens, 30 while the music is stopped
+  trip.last = now; const dt = Math.min(.05, gap);
+  if (playing) tripPace(gap);
+  if (Math.floor(now / 500) !== trip.needTick){
+    trip.needTick = Math.floor(now / 500); syncTrip();
+    trip.calm = store.get('calm', false); trip.photos = store.get('photos', true);
+  }
   // a new roll eases in over a couple of seconds
   const k = 1 - Math.exp(-dt * 1.6);
   KEYS.forEach(key => { trip.P[key] += (trip.T[key] - trip.P[key]) * k; });
-  ['punch', 'flash', 'twist', 'shock', 'splash', 'splashSize', 'ring', 'hueJump', 'brush'].forEach(key => { trip.P[key] = (trip.P[key] ?? trip.T[key] ?? 0) + ((trip.T[key] ?? 0) - (trip.P[key] ?? 0)) * k; });
-  derive();
-  readLevels(dt);
-  const L = trip.L, c = trip.cur, cv = $('#tripCv');
-  const T = trip.P;
-  const drive = (.1 + L.bass * 5 + L.beat * 4.5 + L.hit * 2.4) * .25;   // slow and spacious; the music still sets the pace
-  trip.t += dt * c.speed * (.1 + L.bass * 3 + L.beat * 2.2) * .25;
-  const step = Math.min(2.5, Math.max(.25, dt * 60)) * c.speed * drive;
-  // simulate
-  gl.bindFramebuffer(gl.FRAMEBUFFER, simB.fb); gl.viewport(0, 0, simB.w, simB.h);
-  let P = simP; gl.useProgram(P.pr);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, simA.tex); P.i('uPrev', 0);
-  P.f('uAspect', cv.width / cv.height); P.f('uTime', trip.t); setPal(P);
-  P.v2('uTexel', 1 / simB.w, 1 / simB.h);
-  P.f('uMorph', c.morph); P.f('uDensity', c.density); P.f('uChaos', c.chaos * (1 + L.mid * 1.4));
-  P.f('uGlow', c.glow); P.f('uDecay', Math.pow(.86 + (.993 - .86) * c.trail, step)); P.f('uFloor', floorAmt * step);
-  P.f('uStep', step); P.f('uInk', c.ink * (.8 + L.bass * 4.2 + L.beat * 3.6));
-  P.f('uPull', c.pull * .6 + L.beat * 6.5 + L.bass * 1.8); P.f('uSpin', c.spin * (1 + L.mid * 2) + L.mid * .4 + L.beat * T.twist);
-  const calmSim = store.get('calm', false);
-  P.f('uHue', trip.hue || 0); P.f('uRing', T.ring * (calmSim ? .3 : 1)); P.f('uHit', L.hit || 0); P.f('uSplash', T.splash); P.f('uSplashSize', T.splashSize);
-  P.f('uHitHue', L.hh || 0); P.v2('uHitPos', L.hx || 0, L.hy || 0);
-  for (let i = 0; i < 4; i++) spawnU[i * 4 + 2] += dt * (.7 + L.bass * 1.2);
+  trip.P.brush += (trip.T.brush - trip.P.brush) * k;
+  readLevels(dt); easeAnswers(dt); derive();
+  const L = trip.L, c = trip.cur, still = trip.calm ? .6 : 1;
+  // Driftfield's steady current, always moving. The music's overall energy only nudges its pace.
+  const pace = c.speed * (.62 + .5 * L.energy) * still;
+  trip.t += dt * pace;
+  trip.hue = ((trip.hue || 0) + dt * .0025) % 1;
+  const step = Math.min(2.5, Math.max(.25, dt * 60)) * pace, chaos = c.chaos * (1 + .3 * L.mid + M.stir), hue = trip.hue + M.tint;
+  gl.activeTexture(gl.TEXTURE0);
+  // the slow noise, every other frame
+  if (!trip.fieldFresh || trip.frame++ % 2 === 0){
+    drawTo(field, fieldP);
+    fieldP.f('uMorph', clamp01(c.morph + M.melt)); fieldP.f('uDensity', c.density); fieldP.f('uChaos', c.chaos);
+    quad4(); trip.fieldFresh = true;
+  }
+  // carry the light along the current and add new ink
+  let P = simP; drawTo(simB, P); setPal(P); P.f('uHue', hue);
+  bindTex(1, field.tex); P.i('uField', 1); bindTex(0, simA.tex); P.i('uPrev', 0);
+  P.v2('uTexel', 1 / simB.w, 1 / simB.h); P.v2('uWind', M.windX * .0011, M.windY * .0011);
+  P.gl4('uEddy', eddy.x, eddy.y, M.eddy * .02, 14);
+  P.f('uDensity', c.density); P.f('uChaos', chaos); P.f('uGlow', c.glow);
+  P.f('uDecay', Math.pow(.86 + (.993 - .86) * c.trail, step)); P.f('uFloor', floorAmt * step); P.f('uStep', step);
+  P.f('uInk', c.ink * (1 + .3 * L.bass + M.ink) * (1 + 2 * Math.exp(-(now - trip.opened) / 1500)));
+  P.f('uPull', c.pull + M.pull); P.f('uSpin', c.spin + M.turn); P.f('uStars', .5 * L.high + M.stars);
+  for (let i = 0; i < 4; i++) spawnU[i * 4 + 2] += dt * .8;
   P.v4a('uSpawn[0]', spawnU); P.v3a('uSpawnCol[0]', spawnCol);
   updatePointer(dt);
-  const tm = trip.T.touchMode || 0, gv = trip.P.gravity, dd = trip.P.dream;
-  const tk = [1, .6 + gv, .5 + dd, .5 + gv, .4 + .3 * trip.P.glow][tm] * 1.05;   // about Driftfield's strength
-  trip.touchK = tk;
+  const tm = trip.T.touchMode || 0, tk = [1, .6 + trip.P.gravity, .5 + trip.P.dream, .5 + trip.P.gravity, .4 + .3 * trip.P.glow][tm] * 1.05;   // about Driftfield's strength
+  P.f('uTouching', ptrAge.some(a => a < 1.2) ? 1 : 0);
   P.v4a('uPtr[0]', ptrU); P.f('uBrush', Math.max(18, 230 - 200 * (trip.P.brush || .3))); P.f('uTM', tm); P.f('uTouchK', tk);
-  P.f('uStars', Math.min(1.5, L.high * 2)); P.f('uBeat', L.beat); P.f('uBeatR', Math.min(1.2, (now / 1000 - trip.beatClock) * .9));
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  const t2 = simA; simA = simB; simB = t2;
+  quad4();
+  [simA, simB] = [simB, simA];
+  // glow
+  P = bloomP; drawTo(bloom, P); bindTex(0, simA.tex); P.i('uSim', 0); P.v2('uTexel', 1 / simA.w, 1 / simA.h); P.f('uR', 2 + c.glow * 6); quad4();
   // show
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
-  P = dispP; gl.useProgram(P.pr);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, simA.tex); P.i('uSim', 0);
-  P.f('uAspect', cv.width / cv.height); P.f('uTime', trip.t); setPal(P);
-  P.v2('uTexel', 1 / simA.w, 1 / simA.h);
-  P.f('uGlow', c.glow * .8 * (1 + L.high * .9)); P.f('uRipple', c.ripple * .6 + L.mid * 1.5); P.f('uSat', c.sat); P.f('uExpo', .85 + L.bass * .4);
-  P.f('uKick', L.beat); P.v3('uBack', c.back); P.f('uHue', trip.hue || 0);
-  P.v4a('uTouch[0]', touchU); P.f('uTouchAmp', (trip.T.touchMode === 2 ? 1.6 * (trip.touchK || 1) : .5) * .7);
-  // photo envelope: every 40 to 80 seconds, fades in over 4s, lingers 8s, fades out over 4s
+  P = dispP; drawTo(null, P); setPal(P); P.f('uHue', hue);
+  bindTex(2, bloom.tex); P.i('uBloom', 2); bindTex(1, field.tex); P.i('uField', 1);
+  P.f('uGlow', c.glow * .8); P.f('uRipple', Math.min(1.9, c.ripple * .8 + .35 * L.mid + M.ripple)); P.f('uSat', c.sat); P.f('uExpo', 1.05);
+  P.f('uSwell', .07 * L.bass * still); P.v3('uBack', c.back);
+  let ringing = false; for (let i = 0; i < 6; i++) if (touchU[i * 4 + 2] < 4) ringing = true;
+  P.v4a('uTouch[0]', touchU); P.f('uTouchAmp', ringing ? (tm === 2 ? 1.6 * tk : .5) * .7 : 0);
+  // photos drift in, linger, and drift out again
   let imgAmt = 0;
-  if (trip.img && store.get('photos', true)){
-    if (!trip.imgNext) trip.imgNext = now / 1000 + rand(5, 10);
+  if (trip.img && trip.photos){
+    if (!trip.imgNext) trip.imgNext = now / 1000 + rand(8, 14);
     const e = now / 1000 - trip.imgNext;
-    if (e > 9){ trip.imgNext = now / 1000 + rand(14, 26); nextPhoto(); }   // a different photo next time
-    else if (e > 0) imgAmt = Math.min(1, e / 1.4, (9 - e) / 1.4) * .9;   // quick morph in and out
+    if (e > 13){ trip.imgNext = now / 1000 + rand(18, 32); nextPhoto(); }   // a different photo next time
+    else if (e > 0) imgAmt = smooth3(clamp01(Math.min(e, 13 - e) / 3.5)) * .85;
   }
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, trip.img ? trip.img.tex : simB.tex);
-  P.i('uImg', 1); P.f('uImgAmt', imgAmt); P.f('uImgAsp', trip.img ? trip.img.asp : 1);
-  gl.activeTexture(gl.TEXTURE0);
-  const calm = store.get('calm', false) ? 1 : 0;   // calmer visuals: far gentler flashes, punches, rings, and shockwaves
-  P.f('uPunch', T.punch * (calm ? .3 : 1)); P.f('uFlash', T.flash * (calm ? .18 : 1)); P.f('uSym', trip.T.sym); P.f('uMirror', trip.T.mirror); P.f('uShock', T.shock * (calm ? .2 : 1));
-  P.f('uHit', L.hit || 0); P.f('uHitR', Math.min(1.5, (now / 1000 - (L.lastHit || 0)) * 1.1)); P.v2('uHitPos', L.hx || 0, L.hy || 0);
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  bindTex(3, trip.img ? trip.img.tex : bloom.tex); P.i('uImg', 3); P.f('uImgAmt', imgAmt); P.f('uImgAsp', trip.img ? trip.img.asp : 1);
+  bindTex(0, simA.tex); P.i('uSim', 0);
+  quad4();
   captureGif(now);
   sampleBehind(now);
-  if (Math.floor(now / 500) !== trip.needTick){ trip.needTick = Math.floor(now / 500); syncTrip(); }
 }
 function syncTrip(){
   const el = $('#tripNeed'); if (!el) return;
@@ -1970,7 +2051,7 @@ function syncTrip(){
   el.textContent = msg; el.hidden = !msg;
 }
 function applyTrip(target){
-  trip.T = target; if (!trip.P || !('punch' in trip.P)) trip.P = { ...target };
+  trip.T = target; if (!trip.P) trip.P = { ...target };
   derive(); tintFromPalette();
   store.set('trip2', target);
 }
@@ -1988,10 +2069,10 @@ async function openTrip(){
   history.pushState({ tr: 'trip' }, ''); nav.trip = true;
   tripResize();
   if (store.get('photos', true) && !trip.img) nextPhoto();
-  if (!store.get('tripWarned', false)){ store.set('tripWarned', true); setTimeout(() => toast('Trip out has pulsing light. For softer visuals, turn on Calmer visuals in Settings.'), 600); }
+  if (!store.get('tripWarned', false)){ store.set('tripWarned', true); setTimeout(() => toast('Trip out moves with the music. For something gentler, turn on Calmer visuals in Settings.'), 600); }
   const saved = store.get('trip2', null);
   applyTrip(saved && 'touchMode' in saved ? saved : randomTrip());
-  trip.beatClock = performance.now() / 1000;
+  trip.calm = store.get('calm', false); trip.photos = store.get('photos', true); trip.opened = performance.now();   // fills in quickly at first
   syncTrip();
   trip.last = 0; trip.raf = requestAnimationFrame(tripLoop);
   try { trip.wake = await navigator.wakeLock?.request('screen'); } catch {}
@@ -2009,11 +2090,11 @@ function closeTrip(){
 }
 function requestCloseTrip(){ closeTrip(); if (nav.trip){ nav.trip = false; nav.skipPop = true; history.back(); } }
 let diceX = 0, diceY = 0;
-function segueShift(){
+function segueShift(){   // one song runs into the next: ease toward a new look and new answers
   if (!trip.T) return;
   const r = randomTrip();
-  trip.T = { ...trip.T, palette: r.palette, sym: r.sym, mirror: r.mirror, hueJump: r.hueJump, twist: r.twist };
-  derive(); spawnShape(); spawnShape(); store.set('trip2', trip.T);
+  trip.T = { ...trip.T, palette: r.palette, terrain: r.terrain, dream: r.dream, gravity: r.gravity };
+  newPassage(0, performance.now() / 1000); store.set('trip2', trip.T);
 }
 // Screensaver: open Trip out after 3 quiet minutes of music
 let lastInput = Date.now();
@@ -2342,7 +2423,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // the playing bars beside the song follow its low, middle, and high frequencies when the sound runs through the page
 function barsLoop(){
   requestAnimationFrame(barsLoop);
-  if (document.hidden) return;
+  if (document.hidden || trip.open) return;
   const barsEl = document.querySelectorAll('.trk.playing .eqbars');
   if (!barsEl.length) return;
   const an = getAn();
