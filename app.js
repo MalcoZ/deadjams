@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.13 */
-const APP_VERSION = '2026.12.30.13';
+/* deadjams app, version 2026.12.30.14 */
+const APP_VERSION = '2026.12.30.14';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -2913,9 +2913,10 @@ function applyShrink(){
   topEl.classList.toggle('shrunk', p > .6 || document.body.classList.contains('viewing'));
 }
 function measureHeader(){
-  const r = document.documentElement.style;
-  topEl.style.setProperty('--shrink', '0'); r.setProperty('--hdrFull', topEl.offsetHeight + 'px');
-  topEl.style.setProperty('--shrink', '1'); r.setProperty('--hdrMin', topEl.offsetHeight + 'px');
+  if (document.body.classList.contains('searching')) return; // the search box has its own height; measured again when it closes
+  const r = document.documentElement.style; // 'important' so the show page's fixed small header can't skew the full size
+  topEl.style.setProperty('--shrink', '0', 'important'); r.setProperty('--hdrFull', topEl.offsetHeight + 'px');
+  topEl.style.setProperty('--shrink', '1', 'important'); r.setProperty('--hdrMin', topEl.offsetHeight + 'px');
   applyShrink();
 }
 // keep the last song row clear of the player bar
@@ -2925,6 +2926,7 @@ $('#page').addEventListener('scroll', applyShrink, { passive: true });
 addEventListener('resize', () => { measureHeader(); measurePlayer(); });
 if (document.fonts) document.fonts.ready.then(() => { measureHeader(); measurePlayer(); });
 setTimeout(() => { measureHeader(); measurePlayer(); }, 0);
+{ let was = false; new MutationObserver(() => { const on = document.body.classList.contains('searching'); if (was && !on) measureHeader(); was = on; }).observe(document.body, { attributes: true, attributeFilter: ['class'] }); }
 $('#hdrSearch').onclick = () => { setY(0); document.body.classList.add('searching'); haptic(); setTimeout(() => $('#songq').focus(), 60); };
 
 setInterval(() => { if (!state.casting && state.queue && document.body.classList.contains('playing') === audio.paused) syncPlay(); }, 1000);
