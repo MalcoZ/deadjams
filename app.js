@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.16 */
-const APP_VERSION = '2026.12.30.16';
+/* deadjams app, version 2026.12.30.17 */
+const APP_VERSION = '2026.12.30.17';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -66,6 +66,8 @@ function toDate(d){ const p = parts(d); return new Date(Date.UTC(p.y, p.m - 1, p
 function fmt(d, opts){ return validDate(d) ? toDate(d).toLocaleDateString(undefined, { timeZone: 'UTC', ...opts }) : d.slice(0, 10); }
 const fmtLong = d => fmt(d, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 const fmtShort = d => fmt(d, { month: 'short', day: 'numeric' });
+// Dates the way tapers write them: 5/8/77
+const fmtNum = d => validDate(d) ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}/${d.slice(2, 4)}` : d.slice(0, 10);
 const fmtDow = d => validDate(d) ? fmt(d, { weekday: 'short' }) : '';
 function clock(s){ s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2,'0')}:${x}` : `${m}:${x}`; }
 function parseLen(v){ if (v == null) return 0; v = String(v); if (v.includes(':')) return v.split(':').map(Number).reduce((a, n) => a * 60 + n, 0); return parseFloat(v) || 0; }
@@ -302,7 +304,7 @@ async function loadOnThisDay(){
   const now = new Date();
   const mm = String(now.getMonth() + 1).padStart(2, '0'), dd = String(now.getDate()).padStart(2, '0');
   state.mode = 'otd'; leaveSong();
-  state.label = 'On this day, ' + now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+  state.label = 'On this day, ' + `${now.getMonth() + 1}/${now.getDate()}`;
   fillSotd(); if (!sotd) loadSotd();
   markDial();
   await loadList(async () => {
@@ -350,6 +352,7 @@ function visible(){
   return list.slice().sort(sorters[state.sort]);
 }
 function renderList(){
+  [['otd', '#otd'], ['top50', '#top50Btn'], ['library', '#libBtn']].forEach(([m, id]) => state.mode === m ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'));
   $('#listTitle').textContent = state.label;
   const sub = $('#listSub');
   const hintPick = mq.matches && !state.current;
@@ -380,11 +383,11 @@ function renderList(){
 function itemHTML(g, showYear){
   const vl = state.mode === 'song' ? state.verLen[keyOf(g)] : null;
   const btn = `<button class="show" data-date="${keyOf(g)}" aria-current="${!!state.current && keyOf(state.current) === keyOf(g)}">
-      <span class="s-date"><b>${showYear ? g.date.slice(0, 4) : esc(fmtShort(g.date))}</b><small>${showYear ? esc(fmtShort(g.date)) : esc(fmtDow(g.date))}</small>${slotLabel(g) ? `<small class="slot">${slotLabel(g)}</small>` : ''}</span>
+      <span class="s-date"><b>${esc(fmtNum(g.date))}</b><small>${esc(fmtDow(g.date))}</small>${slotLabel(g) ? `<small class="slot">${slotLabel(g)}</small>` : ''}</span>
       <span><span class="s-venue">${esc(g.venue)}</span><span class="s-city">${esc(g.coverage)}</span></span>
       <span class="s-meta">
-        ${g.reviews ? `<span class="rating">${starHTML(g.rating)}<span>${g.reviews}</span></span>` : '<span>No reviews</span>'}
-        <span>${vl > 0 ? `<span class="vlen">${clock(vl)}</span> ` : ''}${g.sources.length} tape${g.sources.length === 1 ? '' : 's'}</span>
+        ${g.reviews ? `<span class="r1" role="img" aria-label="Rated ${g.rating.toFixed(1)} out of 5"><i>★</i>${g.rating.toFixed(1)}</span>` : '<span class="r1 none">Unrated</span>'}
+        ${vl > 0 ? `<span class="vlen">${clock(vl)}</span>` : state.sort === 'reviews' && g.reviews ? `<span>${g.reviews.toLocaleString()} review${g.reviews === 1 ? '' : 's'}</span>` : `<span>${g.sources.length} tape${g.sources.length === 1 ? '' : 's'}</span>`}
       </span>
     </button>`;
   return `<li>${btn}</li>`;
@@ -394,7 +397,7 @@ function renderLibrary(ul){
   const sec = (t, body) => `<li class="sec-h">${t}</li>${body}`;
   let html = '';
   html += sec('Saved shows', saved.length ? saved.map(g => `<li>${itemHTML(g, true).replace(/^<li>|<\/li>$/g, '')}</li>`).join('') : '<li class="empty-list">Tap Save on any show to keep it here.</li>');
-  html += sec('Saved songs', f.songs.length ? f.songs.map((x, i) => `<li><button class="fsong" data-fs="${i}"><b>${esc(x.title)}</b><small>${esc(fmtShort(x.g.date))} ${x.g.date.slice(0, 4)}, ${esc(x.g.venue)}</small><span>Play</span></button></li>`).join('') : '<li class="empty-list">Tap the heart next to a song to save that version.</li>');
+  html += sec('Saved songs', f.songs.length ? f.songs.map((x, i) => `<li><button class="fsong" data-fs="${i}"><b>${esc(x.title)}</b><small>${esc(fmtNum(x.g.date))}, ${esc(x.g.venue)}</small><span>Play</span></button></li>`).join('') : '<li class="empty-list">Tap the heart next to a song to save that version.</li>');
   html += sec('Recently played', hist.length ? hist.map(g => `<li>${itemHTML(g, true).replace(/^<li>|<\/li>$/g, '')}</li>`).join('') : '<li class="empty-list">Shows you play will show up here.</li>');
   ul.innerHTML = html;
   $('#count').textContent = '';
@@ -426,7 +429,7 @@ function renderStats(){
   const ys = Object.keys(counts).map(Number), peak = ys.reduce((a, y) => counts[y] > counts[a] ? y : a, ys[0]);
   const max = Math.max(...Object.values(counts));
   let bars = ''; for (let y = FIRST; y <= LAST; y++) bars += `<i style="height:${((counts[y] || 0) / max) * 100}%" title="${y}: ${counts[y] || 0}"></i>`;
-  el.innerHTML = `<p>${state.shows.length} shows mention it. First ${esc(fmtShort(ds[0]))} ${ds[0].slice(0, 4)}, last ${esc(fmtShort(ds[ds.length - 1]))} ${ds[ds.length - 1].slice(0, 4)}, most in ${peak}${state.partial ? ' (still counting)' : ''}.</p>
+  el.innerHTML = `<p>${state.shows.length} shows mention it. First ${esc(fmtNum(ds[0]))}, last ${esc(fmtNum(ds[ds.length - 1]))}, most in ${peak}${state.partial ? ' (still counting)' : ''}.</p>
     <div class="bars">${bars}</div><div class="bars-x"><span>${FIRST}</span><span>1980</span><span>${LAST}</span></div>`;
   el.hidden = false;
 }
@@ -482,7 +485,7 @@ async function loadSotd(){
 function sotdHTML(){
   if (!sotd) return '';
   const ago = new Date().getFullYear() - +sotd.date.slice(0, 4);
-  return `<div class="sotd"><p class="k">Show of the day</p><h3>${esc(fmt(sotd.date, { month: 'long', day: 'numeric', year: 'numeric' }))}</h3>
+  return `<div class="sotd"><p class="k">Show of the day</p><h3>${esc(fmtNum(sotd.date))}</h3>
     <p>${ago} years ago today, ${esc(sotd.venue)}${sotd.coverage ? ', ' + esc(sotd.coverage) : ''}</p>
     <div class="row"><button class="btn primary" data-sotd="play">Play</button><button class="btn" data-sotd="open">Open</button></div></div>`;
 }
@@ -565,7 +568,7 @@ function lovedHTML(){
   if (!top50) return head + '<div class="skel"></div>'.repeat(3);
   if (!loved.length) return head + '<p class="pick-hint">The top-rated shows didn’t load from archive.org.</p>';
   return head + `<div class="loved">${loved.map(({ g, why }) => `<button class="lv" data-loved="${keyOf(g)}">
-      <span class="lv-d">${esc(fmt(g.date, { month: 'short', day: 'numeric', year: 'numeric' }))}</span>
+      <span class="lv-d">${esc(fmtNum(g.date))}</span>
       <span class="lv-v">${esc(g.venue)}${g.coverage ? ', ' + esc(g.coverage) : ''}</span>
       <span class="lv-r">${starHTML(g.rating)} ${g.rating.toFixed(1)} from ${g.reviews.toLocaleString()} reviews</span>
       <span class="lv-w">${why ? `“${esc(why.text)}” <span class="lv-who">${esc(why.who)}</span>` : ''}</span></button>`).join('')}</div>`;
@@ -601,12 +604,12 @@ function renderDetail(){
   else body = tabBody(m, playingThis);
 
   el.innerHTML = `
-    <h2 class="d-date">${esc(fmt(g.date, { month: 'long', day: 'numeric', year: 'numeric' }))}</h2>
+    <h2 class="d-date" aria-label="${esc(fmt(g.date, { month: 'long', day: 'numeric', year: 'numeric' }))}">${esc(fmtNum(g.date))}</h2>
     <p class="d-venue">${esc(g.venue)}</p>
-    <p class="d-city">${esc(g.coverage)}${slotLabel(g) ? ` · ${slotLabel(g)}` : ''}${src.kind !== 'Recording' ? ` <span class="badge kind">${({ Soundboard: 'SBD', Audience: 'AUD', Matrix: 'Matrix' })[src.kind]}</span>` : ''}</p>
+    <p class="d-city">${esc(g.coverage)}${slotLabel(g) ? ` · ${slotLabel(g)}` : ''}${src.kind !== 'Recording' ? ` <span class="badge kind">${src.kind}</span>` : ''}</p>
     <div class="d-row">
       ${matchI >= 0 ? `<button class="btn primary" id="playMatch">Play ${esc(m.tracks[matchI].title.replace(/\s*-*>\s*$/, ''))}</button>` : ''}
-      <button class="btn${matchI >= 0 ? '' : ' primary'}" id="playShow" aria-label="${playingThis ? 'Restart this show' : 'Play this show'}" ${m && m.tracks.length ? '' : 'disabled'}>${matchI >= 0 ? 'Whole show' : playingThis ? 'Restart' : 'Play'}</button>
+      <button class="btn${matchI >= 0 ? '' : ' primary'}" id="playShow" aria-label="${playingThis ? 'Restart this show' : 'Play this show'}" ${m && m.tracks.length ? '' : 'disabled'}><svg viewBox="0 0 24 24" class="stroke" aria-hidden="true">${playingThis && matchI < 0 ? '<path d="M5 12a7 7 0 1 0 2.2-5.1"/><path d="M7.5 3v4.2h4.2"/>' : '<path d="M8 5.5v13l10.5-6.5z"/>'}</svg><span>${matchI >= 0 ? 'Whole show' : playingThis ? 'Restart' : 'Play'}</span></button>
       <button class="btn heartbtn" id="shareShow" aria-label="Share this show"><svg viewBox="0 0 24 24" class="stroke"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M6 12v6a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-6"/></svg><span>Share</span></button>
       <button class="btn heartbtn" id="favShow" aria-label="Save this show" aria-pressed="${isFavShow(keyOf(g))}"><svg viewBox="0 0 24 24" class="stroke"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><span>${isFavShow(keyOf(g)) ? 'Saved' : 'Save'}</span></button>
     </div>
@@ -714,7 +717,7 @@ function tabBody(m, playingThis){
       ${starHTML(+r.stars || 0)}
       <h4>${esc(r.reviewtitle || 'Untitled review')}</h4>
       <p>${esc(htmlToText(r.reviewbody))}</p>
-      <small>${esc(r.reviewer || 'Anonymous')}${r.reviewdate ? ', ' + esc(String(r.reviewdate).slice(0, 10)) : ''}</small>
+      <small>${esc(r.reviewer || 'Anonymous')}${r.reviewdate ? ', ' + esc(fmtNum(String(r.reviewdate))) : ''}</small>
     </article>`).join('') + (!state.allReviews && (m.reviewCount || m.reviews.length) > 5 ? `<p><button class="btn" id="moreRev">Show all ${m.reviewCount || m.reviews.length} reviews</button></p>` : '');
 }
 
@@ -750,7 +753,7 @@ async function shareShow(g){
   let hash = id, moment = '';
   if (q && q.id === id){ const t = Math.floor(playTime() || 0); hash += `@${q.index + 1}:${t}`; moment = ` — ${q.tracks[q.index].title} at ${clock(t)}`; }
   const url = location.origin + location.pathname + '#' + hash;
-  const text = `Grateful Dead, ${fmtLong(g.date)}, ${g.venue}${moment}`;
+  const text = `Grateful Dead, ${fmtNum(g.date)}, ${g.venue}${moment}`;
   haptic();
   try { if (navigator.share){ await navigator.share({ title: 'deadjams', text, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { prompt('Copy this link', url); }
@@ -860,7 +863,7 @@ function castLoad(i, t = 0){
   const ses = castSession(), q = state.queue; if (!ses || !q) return;
   const tr = q.tracks[i], mi = new chrome.cast.media.MediaInfo(tr.url, 'audio/mpeg');
   const md = new chrome.cast.media.MusicTrackMediaMetadata(); md.title = tr.title; md.artist = 'Grateful Dead';
-  md.albumName = `${fmtShort(q.show.date)} ${q.show.date.slice(0, 4)}, ${q.show.venue}`; mi.metadata = md;
+  md.albumName = `${fmtNum(q.show.date)}, ${q.show.venue}`; mi.metadata = md;
   const rq = new chrome.cast.media.LoadRequest(mi); rq.currentTime = t; rq.autoplay = true;
   ses.loadMedia(rq).catch(() => toast('That song didn’t load on your speaker.'));
 }
@@ -1116,7 +1119,7 @@ async function continueToNextShow(songRun){
     let start = 0;
     if (songRun){ start = matchIndex(m); if (start < 0){ state.queue = { ...q, show: g }; return continueToNextShow(true); } }
     state.queue = { id, tracks: m.tracks, show: g, index: start, songRun };
-    toast(`Up next: ${fmtShort(g.date)} ${g.date.slice(0, 4)}, ${g.venue}`);
+    toast(`Up next: ${fmtNum(g.date)}, ${g.venue}`);
     loadTrack(start);
   } catch (e) { toast("The next show didn't load from archive.org."); }
 }
@@ -1181,21 +1184,21 @@ function updateNowPlaying(){
   const q = state.queue; if (!q) return;
   const t = q.tracks[q.index], g = q.show;
   $('#npTitle').textContent = t.title;
-  $('#npSub').textContent = `${fmt(g.date, { month: 'long', day: 'numeric', year: 'numeric' })}, ${g.venue}`;
+  $('#npSub').textContent = `${fmtNum(g.date)}, ${g.venue}`;
   $('#prev').disabled = false;
   $('#next').disabled = $('#mnext').disabled = $('#shNext').disabled = q.index >= q.tracks.length - 1;
-  $('#shDate').textContent = fmt(g.date, { month: 'long', day: 'numeric', year: 'numeric' });
+  $('#shDate').textContent = fmtNum(g.date);
   $('#shVenue').textContent = [g.venue, g.coverage].filter(Boolean).join(', ');
   $('#shTrack').textContent = t.title;
   $('#shPos').textContent = `Track ${q.index + 1} of ${q.tracks.length}`;
   $('#sheetYear').textContent = g.date.slice(0, 4);
   syncTrip();
-  document.title = `${t.title} — ${fmtShort(g.date)} ${g.date.slice(0, 4)} | deadjams`;
+  document.title = `${t.title} — ${fmtNum(g.date)} | deadjams`;
   if ('mediaSession' in navigator){
     const nx = q.tracks[q.index + 1];
     navigator.mediaSession.metadata = new MediaMetadata({
       title: `${q.index + 1}. ${t.title}`,
-      artist: `Grateful Dead, ${fmtShort(g.date)} ${g.date.slice(0, 4)}`,
+      artist: `Grateful Dead, ${fmtNum(g.date)}`,
       album: nx ? `Next: ${q.index + 2}. ${nx.title}` : `Last song of ${g.venue}`,
       artwork: [{ src: coverArt(g), sizes: '512x512', type: 'image/png' }] });
   }
@@ -2907,6 +2910,7 @@ function dialDemo(){
 }
 
 if (IOS && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) document.documentElement.classList.add('ios-browser');
+else if (IOS) document.documentElement.classList.add('ios-app');
 
 const topEl = $('.top');
 function applyShrink(){
