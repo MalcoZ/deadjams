@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.3 */
-const APP_VERSION = '2026.12.30.3';
+/* deadjams app, version 2026.12.30.4 */
+const APP_VERSION = '2026.12.30.4';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1492,7 +1492,7 @@ $('#shShow').onclick = () => { nav.thenShow = true; closeSheet(); };
 
 /* ---------- trip out: the Driftfield engine, driven by the music ---------- */
 const trip = { open: false, raf: 0, last: 0, t: Math.random() * 100, wake: null, ok: false,
-  L: { bass: 0, mid: 0, high: 0, energy: 0, long: 0, lastBeat: -9, lastHit: -9, lastTurn: 0, turnLen: 12 }, P: null, T: null, cur: {}, side: 1, asp: 1, calm: false, quality: 1, paced: 0, frame: 0 };
+  L: { bass: 0, mid: 0, high: 0, energy: 0, long: 0, kick: 0, kickT: 0, note: 0, noteT: 0, lastBeat: -9, lastHit: -9, lastTurn: 0, turnLen: 12 }, P: null, T: null, cur: {}, side: 1, asp: 1, calm: false, quality: 1, paced: 0, frame: 0, z: 0 };
 const fbuf = new Uint8Array(1024), fprev = new Uint8Array(1024);
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -1510,7 +1510,8 @@ const peaks = [.2, .2, .2];
 function readLevels(dt){
   const L = trip.L, t = performance.now() / 1000; let b, m, h, kick = false, hit = false;
   if (hearing()){
-    getAn().getByteFrequencyData(fbuf);
+    const an = getAn(); if (an.smoothingTimeConstant !== .35) an.smoothingTimeConstant = .35;   // quick ears, so kicks stand out; closeTrip puts it back
+    an.getByteFrequencyData(fbuf);
     b = band(25, 160); m = band(300, 2000); h = band(4000, 12000);
     // transients: how much the spectrum jumped since the last frame (snare hits, picked notes, cymbals)
     let fl = 0; const top = Math.floor(9000 / (ctx.sampleRate / 2 / fbuf.length));
@@ -1529,13 +1530,16 @@ function readLevels(dt){
     if (nh !== undefined){ ahead.lastHitSent = nh; hit = true; }
   } else { b = m = h = 0; }
   const n = [b, m, h].map((x, i) => { peaks[i] = Math.max(.12, x, peaks[i] * Math.exp(-dt / 25)); return x / peaks[i]; });
-  // rise quickly but not instantly, fall slowly: the picture swells, it never jumps
+  // rise within a frame or two, fall over a third of a second: easy to see, never a flash
   const ease = (from, to, up, down) => from + (to - from) * (1 - Math.exp(-dt / (to > from ? up : down)));
-  L.bass = ease(L.bass, n[0], .12, .5); L.mid = ease(L.mid, n[1], .2, .7); L.high = ease(L.high, n[2], .15, .6);
+  L.bass = ease(L.bass, n[0], .05, .3); L.mid = ease(L.mid, n[1], .07, .35); L.high = ease(L.high, n[2], .05, .28);
+  L.kickT *= Math.exp(-dt / .2); L.noteT *= Math.exp(-dt / .17);
+  L.kick = ease(L.kick, L.kickT, .035, .16); L.note = ease(L.note, L.noteT, .03, .14);
   const e = n[0] * .4 + n[1] * .4 + n[2] * .2;
   L.energy = ease(L.energy, e, 1.5, 2.5); L.long = ease(L.long, e, 14, 14);
-  if (kick && t - L.lastBeat > .42){ L.lastBeat = t; answer('beat', .55 + .45 * n[0]); }
-  if (hit && t - L.lastHit > .3){ L.lastHit = t; answer('hit', .5 + .5 * Math.max(n[1], n[2])); }
+  if (kick && t - L.lastBeat > .3){ L.lastBeat = t; L.kickT = .6 + .4 * n[0];
+    pulse[pulseI] = { r: 0, s: L.kickT }; pulseI ^= 1; pluckString(5 - Math.floor(Math.random() * 2), .55 + .4 * n[0]); answer('beat', .55 + .45 * n[0]); }
+  if (hit && t - L.lastHit > .13){ L.lastHit = t; L.noteT = .5 + .5 * Math.max(n[1], n[2]); pluckString(Math.floor(Math.random() * 5), .4 + .5 * n[1]); answer('hit', .5 + .5 * Math.max(n[1], n[2])); }
   // new passage: when the band clearly lifts or settles, or after a while anyway, change how the picture answers
   const since = t - L.lastTurn, lean = L.energy - L.long;
   if (e > .02 && (since > L.turnLen || (since > 7 && Math.abs(lean) > .16))) newPassage(lean, t);
@@ -1569,8 +1573,8 @@ const ANSWERS = {
 const hand = { beat: ['sway', 'deepen'], hit: ['bloom', 'shimmer'] }; 
 function answer(kind, amt){
   // leave room: some beats and most notes pass without an answer
-  if (Math.random() < (kind === 'beat' ? .25 : .5)) return;
-  ANSWERS[kind][hand[kind][Math.random() < .65 ? 0 : 1]](amt * rand(.6, 1) * (trip.calm ? .4 : 1));
+  if (Math.random() < (kind === 'beat' ? .1 : .5)) return;
+  ANSWERS[kind][hand[kind][Math.random() < .65 ? 0 : 1]](amt * rand(1, 1.6) * (trip.calm ? .35 : 1));
 }
 const wander = { palette: 0, terrain: 0, dream: 0, gravity: 0, flow: 0 }, wanderT = { ...wander };
 function newPassage(lean, t){
@@ -1585,7 +1589,7 @@ function newPassage(lean, t){
   wanderT.gravity = rand(-.16, .16); wanderT.flow = w * .12 + rand(-.1, .1);
 }
 function easeAnswers(dt){
-  for (const k in CH){ MT[k] *= Math.exp(-dt / CH[k]); M[k] += (MT[k] - M[k]) * (1 - Math.exp(-dt / .28)); }
+  for (const k in CH){ MT[k] *= Math.exp(-dt / CH[k]); M[k] += (MT[k] - M[k]) * (1 - Math.exp(-dt / .1)); }
   const k = 1 - Math.exp(-dt / 5); for (const x in wander) wander[x] += (wanderT[x] - wander[x]) * k;
 }
 
@@ -1621,9 +1625,18 @@ const TRIP_CHARACTERS = [
   { name: 'Storm',    terrain: [.3, .85],  dream: [0, .3],    gravity: [.3, .6],  trails: [.25, .55], ripples: [.05, .25], glow: [.55, .95], flow: [.55, .85], turb: [.8, 1] },
   { name: 'Drift',    terrain: [.1, .9],   dream: [0, .9],    gravity: [0, .9],   trails: [.2, .97],  ripples: [.05, .95], glow: [.3, .95], flow: [.25, .9], turb: [.15, 1] }
 ];
+// Rolls work through a shuffled deck of every look, never two of the same kind in a row, and the colors always move well away
+let lookDeck = [], lastFamily = '', lastPal = .5;
 function randomTrip(){
-  const ch = pick(TRIP_CHARACTERS), r = k => rand(ch[k][0], ch[k][1]);
-  return { character: ch.name, palette: Math.random(), terrain: r('terrain'), backdrop: rand(.2, 1), glow: r('glow'), gravity: r('gravity'),
+  if (lookDeck.length < 6) lookDeck = lookDeck.concat(Object.keys(LOOKS).filter(k => !lookDeck.includes(k)).sort(() => Math.random() - .5));
+  let i = lookDeck.findIndex(k => LOOKS[k].family !== lastFamily); if (i < 0) i = 0;
+  const id = lookDeck.splice(i, 1)[0], fam = LOOKS[id].family; lastFamily = fam;
+  lastPal = (lastPal + rand(.2, .8)) % 1;
+  const ch = pick(TRIP_CHARACTERS), r = k => rand(ch[k][0], ch[k][1]), drift = fam === 'drift', dots = !!LOOKS[id].points;
+  return { look: id, seed: Math.random(), k: Array.from({ length: 8 }, Math.random), pace: rand(.5, 1.5),
+    // how much Driftfield runs through the picture, and how long light lingers
+    mist: drift ? 1 : Math.random() < .45 ? 0 : rand(.15, .6), smear: dots ? rand(.72, .95) : Math.random() < .3 ? rand(.86, .94) : rand(.3, .82),
+    character: ch.name, palette: lastPal, terrain: r('terrain'), backdrop: rand(.2, 1), glow: r('glow'), gravity: r('gravity'),
     dream: r('dream'), flow: r('flow'), turb: r('turb'), trails: r('trails'), ripples: r('ripples'),
     // what your finger or mouse does, as in Driftfield: stir most often, the swirl only now and then
     touchMode: (r => r < .4 ? 0 : r < .62 ? 2 : r < .8 ? 3 : r < .94 ? 4 : 1)(Math.random()), brush: rand(.15, .6) };
@@ -1736,7 +1749,7 @@ void main(){
     val+=smoothstep(.22,.72,rd)*w2;}
   gl_FragColor=vec4(cur/8.+.50196,val,q.y);
 }`;
-const SIM_FS = `uniform sampler2D uPrev,uField;uniform vec2 uTexel,uWind;
+const SIM_FS = `uniform sampler2D uPrev,uField,uLook;uniform float uRep,uAdd;uniform vec2 uTexel,uWind;
 uniform vec4 uSpawn[4];uniform vec3 uSpawnCol[4];uniform vec4 uPtr[8];uniform vec4 uEddy;uniform float uBrush,uTM,uTouchK,uTouching;
 uniform float uGlow,uDensity,uChaos,uDecay,uFloor,uStep,uInk,uPull,uSpin,uStars;
 void main(){
@@ -1759,6 +1772,7 @@ void main(){
   vec3 prev=texture2D(uPrev,suv).rgb*.6+(texture2D(uPrev,suv+vec2(uTexel.x,0.)).rgb+texture2D(uPrev,suv-vec2(uTexel.x,0.)).rgb+
     texture2D(uPrev,suv+vec2(0.,uTexel.y)).rgb+texture2D(uPrev,suv-vec2(0.,uTexel.y)).rgb)*.1;
   prev=max(prev*uDecay-uFloor,0.);
+  if(uRep+uAdd>.001){vec3 lk=texture2D(uLook,uv).rgb;if(uRep>0.)lk=lk*lk*1.25+lk*.25;prev=mix(prev,lk,uRep)+lk*uAdd;}
   float r=length(p);
   float ink=smoothstep(.5-.1*uDensity,.86,fd.b)*(.028+.045*uGlow)*uStep*uInk;
   vec3 col=prev+pal(fd.b*1.1+r*.35+fd.a*1.5+t*.01)*ink;
@@ -1782,7 +1796,7 @@ void main(){vec3 b=vec3(0.);
   gl_FragColor=vec4(b/12.,1.);
 }`;
 const DISPLAY_FS = `uniform vec4 uTouch[6];uniform float uTouchAmp;
-uniform sampler2D uSim,uBloom,uField,uImg;uniform float uImgAmt,uImgAsp,uGlow,uRipple,uSat,uExpo,uSwell;uniform vec3 uBack;
+uniform sampler2D uSim,uBloom,uField,uImg;uniform float uImgAmt,uImgAsp,uGlow,uRipple,uSat,uExpo,uSwell,uKick;uniform vec3 uBack;
 vec2 cover(vec2 uv,float ia){float s=uAspect/ia;vec2 c=uv-.5;if(s>1.)c.y/=s;else c.x*=s;return c+.5;}
 // Keep every bright area colorful and none of it glaring: where light piles up, pull it away from white, then roll it off
 vec3 grade(vec3 c){
@@ -1796,7 +1810,7 @@ vec3 grade(vec3 c){
   return c*m2/mx;
 }
 void main(){
-  vec2 as=vec2(uAspect,1.),uv=v,pr=(uv-.5)*as;float t=uTime,tl=0.;
+  vec2 as=vec2(uAspect,1.),uv=(v-.5)*(1.-uKick*.034)+.5,pr=(uv-.5)*as;float t=uTime,tl=0.;
   if(uTouchAmp>0.){vec2 td=vec2(0.);
     for(int i=0;i<6;i++){vec4 tc=uTouch[i];if(tc.z<4.){vec2 d=pr-tc.xy;float dl=length(d)+1e-3;float ring=tc.z*.5;
       td+=d/dl*sin((dl-ring)*75.)*exp(-abs(dl-ring)*12.)*exp(-tc.z*1.5)*tc.w;}}
@@ -1822,19 +1836,20 @@ void main(){
   gl_FragColor=vec4(max(col,0.),1.);
 }`;
 const COPY_FS = `uniform sampler2D uT;void main(){gl_FragColor=texture2D(uT,v);}`;
+function glProg(fs, vs = VS, head = ''){
+  const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, head + (fs === DOT_FS ? 'precision highp float;' : COMMON) + fs));
+  ['p', 'a', 'b'].forEach((n, i) => gl.bindAttribLocation(pr, i, n)); gl.linkProgram(pr);
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+  const c = {}, L = n => (n in c) ? c[n] : (c[n] = gl.getUniformLocation(pr, n));
+  return { pr, m4: (n, a) => gl.uniformMatrix4fv(L(n), false, a), gl4: (n, a, b, x, y) => gl.uniform4f(L(n), a, b, x, y), v4a: (n, a) => gl.uniform4fv(L(n), a), v3a: (n, a) => gl.uniform3fv(L(n), a), f: (n, x) => gl.uniform1f(L(n), x), v2: (n, x, y) => gl.uniform2f(L(n), x, y), v3: (n, a) => gl.uniform3f(L(n), a[0], a[1], a[2]), i: (n, x) => gl.uniform1i(L(n), x) };
+}
 function glInit(){
   const cv = $('#tripCv');
   gl = cv.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'low-power' });
   if (!gl) return false;
-  const sh = (type, src) => { const x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
-  const prog = fs => {
-    const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, COMMON + fs));
-    gl.bindAttribLocation(pr, 0, 'p'); gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
-    const c = {}, L = n => (n in c) ? c[n] : (c[n] = gl.getUniformLocation(pr, n));
-    return { pr, gl4: (n, a, b, x, y) => gl.uniform4f(L(n), a, b, x, y), v4a: (n, a) => gl.uniform4fv(L(n), a), v3a: (n, a) => gl.uniform3fv(L(n), a), f: (n, x) => gl.uniform1f(L(n), x), v2: (n, x, y) => gl.uniform2f(L(n), x, y), v3: (n, a) => gl.uniform3f(L(n), a[0], a[1], a[2]), i: (n, x) => gl.uniform1i(L(n), x) };
-  };
-  try { fieldP = prog(FIELD_FS); simP = prog(SIM_FS); bloomP = prog(BLOOM_FS); dispP = prog(DISPLAY_FS); copyP = prog(COPY_FS); } catch (e) { console.error(e); return false; }
+  gl.getExtension('OES_standard_derivatives');
+  try { fieldP = glProg(FIELD_FS); simP = glProg(SIM_FS); bloomP = glProg(BLOOM_FS); dispP = glProg(DISPLAY_FS); copyP = glProg(COPY_FS); } catch (e) { console.error(e); return false; }
   const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -1851,10 +1866,10 @@ function glInit(){
   }
   return true;
 }
-function makeTarget(w, h){
+function makeTarget(w, h, type = texType){
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
   [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(([k, v]) => gl.texParameteri(gl.TEXTURE_2D, k, v));
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, texType, null);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, type, null);
   const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
   gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1958,6 +1973,7 @@ function tripResize(){
   }
   simA = a; simB = b; trip.fieldFresh = false;
   field = makeTarget(Math.ceil(sw / 2), Math.ceil(sh / 2)); bloom = makeTarget(Math.ceil(sw / 3), Math.ceil(sh / 3));
+  sizeLook();
 }
 // If frames keep arriving late, draw fewer pixels
 function tripPace(gap){
@@ -1965,6 +1981,221 @@ function tripPace(gap){
   trip.gap = (trip.gap || .016) * .97 + gap * .03;
   if (++trip.paced < 150) return;
   if (trip.gap > .024 && trip.quality > .5){ trip.quality = Math.max(.5, trip.quality * .8); trip.paced = 0; trip.gap = .016; tripResize(); }
+}
+/* ---------- looks: pictures from my other visualizers, redrawn light enough to run beside the music ----------
+   Culture: caves and creatures you travel through, and stacked paper-like layers. Umwelt: four-dimensional forms made of
+   threads and motes. High Strung: strings over a mountain lake. Wave field: a sea of dots with time smear. Driftfield itself.
+   Each draws into a small texture; Driftfield's current then carries and smears it. */
+const LOOK_GLSL = `uniform vec4 uB,uK,uJ;uniform vec3 uBack,uCam;uniform float uS,uPxH;
+#define gT uTime
+#define gN floor(3.+uJ.w*4.)
+#define v_thick uK.x
+#define v_detail (uK.y*1.4+.2)
+#define v_sway (uK.z*1.4+.4)
+#define v_warp uK.w
+float gM;
+float h1(float n){return fract(sin(n*12.9898+uS)*4375.85);}
+vec3 h3(vec3 c){c=mod(c,64.);float n=dot(c,vec3(1.,17.3,43.7));return vec3(h1(n),h1(n+5.1),h1(n+9.7));}
+float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
+float smax(float a,float b,float k){return -smin(-a,-b,k);}
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+float beat(float i){i=mod(i,4.);return i<.5?uB.x:i<1.5?uB.y:i<2.5?uB.z:uB.x*.7;}
+float deep(float z){return .5-.5*cos(z*.2244);}
+`;
+const CAVES = {
+  hollow: `float world(vec3 p){float L=deep(p.z);vec3 q=p*.80+.42*sin(p.yzx*1.15+gT*.22+uS)+.16*sin(p.zxy*2.7-gT*.17);
+float g=dot(sin(q*1.25),cos(q.zxy*1.25)),f=dot(sin(q*4.3+uS),cos(q.yzx*4.3));gM=f*.10+g*.9;
+return (abs(g+.25*sin(p.z*.4+uS))-.02-.12*L-.16*v_thick-.10*uB.x)*.46+f*.022*v_detail;}`,
+  roe: `vec4 cell(vec3 p,float s,float o){vec3 c=floor(p/s),h=h3(c+o);vec3 f=(fract(p/s)-.5-(h-.5)*.36)*s;return vec4(f,h.x);}
+float world(vec3 p){vec3 w=p+.62*sin(p.yzx*.62+uS+vec3(0.,1.7,3.9))+.10*sin(p.yzx*2.1+gT*.5);vec4 a=cell(w,2.2,0.),b=cell(w+1.1,1.15,11.);
+float r=.30+.16*v_thick+.34*a.w+.20*beat(floor(a.w*4.));float d=length(a.xyz*vec3(1.,1.+.3*sin(a.w*20.),1.))-r;gM=length(a.xyz)*.8+a.w;
+float e=length(b.xyz)-(b.w>.45?.08+.15*b.w+.06*uB.z:-.3);d=smin(d,e,.24)+.010*v_detail*sin(p.x*13.+gT)*sin(p.y*13.)*sin(p.z*13.);return min(d,.5)*.62;}`,
+  vessel: `float world(vec3 p){float L=deep(p.z),cz=uCam.z;p.xy+=.95*(vec2(sin(p.z*.36+uS),cos(p.z*.29+uS))-vec2(sin(cz*.36+uS),cos(cz*.29+uS)));
+float a=atan(p.y,p.x),r=length(p.xy),z=p.z,R=1.45+.25*sin(z*.8+uS)-.10*v_sway*sin(z*1.1-gT*1.1)-.30*uB.x*(.5+.5*sin(z*2.2-gT*2.));
+float fold=(.12+.34*v_thick)*pow(.5+.5*sin(z*2.6+.7*sin(a*2.+uS)+.4*sin(a*3.-gT*.3)),2.5);
+float w=pow(max(0.,.5+.5*sin(a*gN*3.+1.2*sin(z*1.7)))*(.5+.5*sin(z*9.+sin(a*4.)*1.5)),2.)*(.05+.24*L+.12*uB.z)*v_detail;gM=fold*2.2+a*.1;return (R-fold-w-r)*.50;}`,
+  thicket: `float stalks(vec3 p,float o){vec2 g=p.xz/1.35,c=floor(g),f=fract(g)-.5;vec3 h=h3(vec3(c,o));f=(f-(h.xy-.5)*.34)*1.35;
+float H=.55+1.25*h.z+.25*beat(floor(h.x*4.)),y=clamp(p.y/H,0.,1.1);f-=y*y*(.24+uB.y*.25)*v_sway*vec2(sin(gT*.7+h.x*6.3+p.z*.3),cos(gT*.55+h.y*6.3));
+float l=length(f),s=max(l-(.03+.05*v_thick+.10*exp(-p.y*3.5)),p.y-H),r=.12+.13*h.y+.12*beat(floor(h.x*4.));vec3 k=vec3(f.x,(p.y-H)*(h.x>.45?1.9:.85),f.y);
+return smin(s,(length(k)-r*(h.x>.45?1.5:1.))*.72,.10);}
+float world(vec3 p){gM=p.y*.35+.06*sin(p.x*3.);float L=deep(p.z),u=.16*sin(p.x*1.1+uS)*sin(p.z*.9);float a=p.y+1.45+u,b=2.05-L*.45-p.y-u;
+float d=smin(a,stalks(vec3(p.x,a,p.z),0.),.28);d=min(d,smin(b,stalks(vec3(p.x+.7,b,p.z+.6),7.),.28));return min(d,.42)*.72;}`,
+  folds: `float world(vec3 p){float L=deep(p.z),sp=2.3,id=floor(p.z/sp+.5),z=p.z-id*sp,m=mod(id,61.);
+float w=(.34+.3*uB.x)*sin(p.x*1.5+m*2.1+gT*.45)*cos(p.y*1.3+m*1.3-gT*.2)*(.5+.5*v_sway)+.07*v_detail*sin(p.x*4.6+p.y*2.7+m+gT*.8)*(1.+uB.y);
+vec2 q=p.xy*(.85+.3*L)+m*3.1+uS;q+=.7*sin(q.yx*1.3+m+gT*.12);float hf=sin(q.x)+sin(q.y),curl=.55*smoothstep(-.8,.25,hf);
+float d=abs(z-w-curl*sin(m*2.4))-.014-.05*v_thick;d=smax(d,(hf-.02)*.34,.07);gM=hf*.8+m*.3;return min(d,sp*.5-abs(z)+.10)*.58;}`,
+  roots: `float world(vec3 p){vec3 q=p+.55*sin(p.yzx*.75+uS+gT*.10*v_sway)+.18*sin(p.zxy*2.1+uS);float s=2.5;vec3 a=(fract(q/s)-.5)*s,b=(fract(q/s+.37)-.5)*s;float r=.07+.18*v_thick+.10*uB.x,k=.05*v_detail;
+float x=length(a.xy)-r*(1.+.3*sin(q.z*2.3))-k*sin(q.z*7.+atan(a.y,a.x)*3.),y=length(b.yz)-r*.75*(1.+.3*sin(q.x*2.7)),z=length(vec2(a.x,b.z))-r*.5;
+float d=smin(smin(x,y,.42),z,.34);vec3 n=(fract(q/s+.18)-.5)*s;d=smin(d,length(n)-.10-.22*uB.z,.3);gM=.25*sin(q.x*1.7)+.25*sin(q.y*1.9)+.2*sin(q.z*1.6);return min(d,.6)*.58;}`
+};
+const CAVE_MAIN = `
+float map(vec3 p0){vec3 r=p0-uCam;r.xy=rot((uJ.x-.5)*.26*r.z)*r.xy;vec3 p=uCam+r;p+=v_warp*.35*sin(p.yzx*1.6+uS+gT*.3);
+return smax(world(p),.52-length(r),.34);}
+void main(){vec2 s=(v-.5)*2.;s=uAspect>1.?vec2(s.x*uAspect,s.y):vec2(s.x,s.y/uAspect);s=rot(sin(gT*.05+uS)*.5)*s;
+vec3 rd=normalize(vec3(s+.25*vec2(sin(gT*.13),cos(gT*.11)),1.05+uJ.y*.45));float t=.12;
+for(int i=0;i<38;i++){float h=map(uCam+rd*t);if(h<.004*(1.+t)||t>11.)break;t+=h*1.12;}
+vec3 fog=uBack*(1.1+.8*pow(max(rd.z,0.),5.))+pal(.6)*uB.w*.05,col=fog;
+if(t<11.){vec3 p=uCam+rd*t;vec2 e=vec2(1.,-1.)*(.004+.002*t);
+vec3 n=normalize(e.xyy*map(p+e.xyy)+e.yyx*map(p+e.yyx)+e.yxy*map(p+e.yxy)+e.xxx*map(p+e.xxx));float ao=clamp(map(p+n*.3)/.26,0.,1.),ring=gM,L=deep(p.z);
+vec3 q=p*2.6+uS;q+=.7*sin(q.yzx*1.6);float f=sin(q.x)*sin(q.y)+sin(q.z)*.6;
+vec3 c=pal(.12+.45*clamp(L+.15*f,0.,1.)+.25*sin(p.x*.5+uS));c=mix(c,c*.25,(1.-smoothstep(0.,.12,abs(f-.1)))*.6*uK.y);
+c=mix(c,pal(.8),.55*smoothstep(.1,.95,sin(ring*(10.+30.*uJ.z)+gT*.4))*uK.w);
+vec3 l=normalize(vec3(cos(uS),.8,-.5));float dif=max(0.,(dot(n,l)+.45)/1.45),nv=max(0.,-dot(n,rd));
+c*=(.10+.95*dif*dif)*(.18+.82*ao);c+=pal(.5+.2*L)*pow(1.-nv,3.)*(.35+.9*uB.y)*ao;
+float band=.5+.5*sin(p.z*1.7-gT*1.5);c+=pal(.95)*uB.x*.35*band*band*ao+pal(.35)*uB.z*.3*pow(max(0.,dot(reflect(rd,n),l)),8.);
+col=mix(c,fog,1.-exp(-t*t*.030));}
+gl_FragColor=vec4(col,1.);}`;
+const SHEETS = {
+  membrane: `float sheet(vec2 q,float id,float dep){q=q*1.25+id*vec2(3.7,1.9);for(int j=0;j<4;j++){float k=1.+float(j)*.62;q+=sin(q.yx*k+vec2(gT*.4,-gT*.3)+float(j)*2.1)/k*(.45+v_warp*.6);q=rot(.55)*q;}gM=.5*(sin(q.x)+sin(q.y));return gM-.12+.35*(v_thick-.5);}`,
+  strata: `float sheet(vec2 q,float id,float dep){float x=q.x*.9+id*4.3+.15*gT*(mod(id,2.)<.5?.3:-.2),h=(.30+.3*beat(id))*sin(x)+.17*sin(x*2.3+id+gT*.2*v_sway)+.07*v_detail*sin(x*5.7-gT*.35)+(.03+.06*uB.z)*v_detail*sin(x*13.);
+float y=q.y-(.55+dep*.62)*1.25*(-.66+.17*dep);y+=v_warp*.35*sin(x*1.6+q.y*2.4+gT*.25);gM=(h-y)*.35;return (h-y)*.8+(v_thick-.5)*.2;}`,
+  weave: `float sheet(vec2 q,float id,float dep){q=rot(id*1.9+.1*sin(gT*.1))*q*1.1+id*2.3;q.y+=(.40+.2*beat(id))*sin(q.x*1.1+id+gT*.22*v_sway)+.32*v_warp*sin(q.x*2.9-gT*.3);float n=q.y*1.6,c=floor(n+.5),f=n-c;float w=.13+.20*v_thick+.07*sin(q.x*2.+c*2.4+gT*.4)+.10*beat(c);gM=f*.8+.02*v_detail*sin(q.x*20.);return (w-abs(f))*1.1;}`,
+  lichen: `float sheet(vec2 q,float id,float dep){q=q*1.15+id*3.3+v_warp*.3*sin(q.yx*2.);float best=-1.;gM=0.;for(int i=0;i<2;i++){vec2 o=q+float(i)*.53,c=floor(o),f=fract(o)-.5;vec3 h=h3(vec3(c,id+float(i)*7.));f-=(h.xy-.5)*.35;float a=atan(f.y,f.x),r=length(f);
+float R=(.18+.24*h.z)*(1.+.12*sin(gT*.4+h.x*6.3)+.35*beat(floor(h.y*4.)))*(1.+.13*sin(a*floor(4.+h.x*5.)+h.y*6.)+.05*v_detail*sin(a*13.+gT*.2));float d=(h.x>.18-v_thick*.15?R-r:-.5)*2.;if(d>best){best=d;gM=r*1.7;}}return best;}`
+};
+const SHEET_MAIN = `
+void main(){vec2 p=(v-.5)*vec2(uAspect,1.)/min(uAspect,1.);p=rot(uS+gT*.02)*p/(.75+uJ.y*.4);float zm=uCam.z*.42,z0=floor(zm),fz=zm-z0;vec3 fog=uBack*1.2,col=fog*.8;
+for(int i=5;i>=0;i--){float f=float(i),dep=f-fz+.55,id=mod(f+z0,64.),near=smoothstep(.12,.62,dep);if(near<.01)continue;float b=beat(id);
+vec2 q=rot((uJ.x-.5)*.5*dep)*(p-.12*vec2(sin(gT*.17),cos(gT*.13))*(1.-1./(1.+dep*.5)))*(.55+dep*.62)*1.25;
+float d=sheet(q,id,dep)+b*.14,ring=gM,al=smoothstep(0.,fwidth(d)*1.5+.006,d)*near,far=clamp(dep/5.5,0.,1.);
+col*=1.-.55*smoothstep(-.30,.02,d)*near;
+vec3 c=pal(fract(id*.5)*.45+.12*sin(id*2.4)+.05*ring);c=mix(c,c*.3,.6*smoothstep(-.1,.7,sin(ring*(10.+34.*uJ.z)+sin(ring*8.)*1.5))*uK.y);
+c=mix(c,pal(.8+id*.1),smoothstep(.55,.95,sin(q.x*3.+2.*sin(q.y*2.+id))*sin(q.y*3.+id))*.6*uK.w);
+vec2 gr=vec2(dFdx(d),dFdy(d));gr/=length(gr)+1e-4;float side=dot(gr,-vec2(cos(uS),sin(uS))),lip=exp(-d*d*60.);
+c*=.32+.55*smoothstep(0.,.7,d)+.4*side*lip+.8*b;c*=1.-.45*far;c+=pal(.5+id*.13)*(.35+.8*uB.y)*smoothstep(.06,0.,abs(d-.02));
+c=mix(c,fog,far*far*.85);col=mix(col,c,al);}
+gl_FragColor=vec4(max(col,0.),1.);}`;
+const STRINGS_FS = `uniform vec4 uStr[6];
+vec3 sky(vec2 p){float h=p.y;vec3 c=mix(pal(.08)*.42,uBack*1.1,smoothstep(0.,.55,h));
+float ax=p.x*1.4+noise(vec2(p.x*1.5+uS,gT*.12))*1.6,band=.24+.10*sin(ax*1.7+gT*.15),a=exp(-max(h-band,0.)*6.)*smoothstep(band-.07,band+.03,h);
+a*=.25+.75*pow(noise(vec2(ax*11.,gT*.6)),1.5);c+=a*mix(pal(.35),pal(.7),smoothstep(0.,.3,h-band))*(.35+.8*uB.w+.7*uB.y);
+vec2 g=p*46.,id=floor(g),f=fract(g)-.5;float r=hash(id+7.);c+=step(.93,r)*smoothstep(.16,0.,length(f))*(.25+1.1*uB.z*step(.96,r))*pal(r*9.)*smoothstep(.08,.3,h);
+float m1=.12+.07*sin(p.x*2.3+uS)+.045*sin(p.x*5.1+uS*2.)+.03*abs(sin(p.x*11.+uS)),m2=.05+.04*sin(p.x*3.7+uS*3.)+.012*sin(p.x*37.);
+c=mix(c,mix(pal(.2)*.22,uBack,.4),smoothstep(.004,-.004,h-m1));return mix(c,uBack*.45,smoothstep(.004,-.004,h-m2));}
+void main(){vec2 p=(v-.5)*vec2(uAspect,1.);vec3 c;float H=-.20+.1*(uJ.y-.5);
+if(uJ.x<.62){vec2 q=vec2(p.x,p.y-H);if(q.y>0.)c=sky(q);else{float d=-q.y;q.x+=(noise(vec2(p.x*7.,d*60.-gT*1.6))-.5)*(.02+.12*d)*(1.+2.*uB.x);q.y=d*1.05+(noise(vec2(p.x*9.+4.,d*48.+gT*1.2))-.5)*.08*(.3+d*3.);
+c=sky(abs(q))*.75;c+=pal(.45)*uB.x*.28*pow(.5+.5*sin(length(vec2(p.x,d*3.4))*42.-gT*7.),6.)*exp(-d*3.);}}
+else c=mix(uBack*1.2,pal(.1)*.3,.5+.5*sin(length(p)*5.-gT*.4+3.*noise(p*2.+gT*.1)));
+for(int i=0;i<6;i++){vec4 s=uStr[i];float fi=float(i),x,y;
+if(uJ.x<.62){x=(p.x/max(uAspect,.6)+.5);y=p.y-(.36-fi*.075+(uK.x-.5)*.25*(p.x));}
+else if(uJ.x<.82){x=p.y+.5;y=p.x-(fi-2.5)*.15*min(uAspect,1.)*(1.+(uK.x-.5)*p.y);}
+else{x=atan(p.y,p.x)/6.28318+.5;y=length(p)/min(uAspect,1.)-(.10+fi*.065);}
+float A=s.x*.034,e=sin(x*3.14159*s.z),dy=A*e*sin(s.y),w=.0016+.0011*fi,l=abs(y-dy);
+c+=pal(.15+fi*.14)*(smoothstep(w*2.4,w*.6,l)*(.45+1.1*s.x)+exp(-l*l*2600.)*.75*s.x+smoothstep(A*abs(e)+.004,A*abs(e)*.4,abs(y))*.30*s.x);}
+gl_FragColor=vec4(c,1.);}`;
+// Wave field: a sheet of dots, or the same sheet rolled into a tunnel or a globe. uJ.z is how far time is smeared.
+const WAVES_VS = `attribute vec4 a;varying vec4 vC;
+void main(){float N=1.+uK.x*1.4;vec2 q=a.xy*17.;float s=hash(a.xy*91.);float tt=gT*2.2+uJ.z*7.*(sin(a.x*2.3+uS)+sin(a.y*1.9-gT*.13));float fr=(.16+.16*uK.y),l=length(q);
+float h=sin(q.x*fr*N+tt)*cos(q.y*fr*.8*N+tt*.7)+.5*sin(l*fr*1.3*N-tt*1.4);h*=.55+.5*uB.y+.35*uB.w;h+=1.3*uB.x*exp(-pow((l/17.-fract(gT*.55)*1.2)*5.,2.))+uB.z*(s>.86?1.1*s:0.);
+vec3 P;float lay=uJ.x;
+if(lay<.5){P=vec3(a.x*2.7,-.62+h*.20,a.y*2.7);float an=gT*.05+uS;P.xz=rot(an)*P.xz;P.yz=rot(.42+.3*uJ.y)*P.yz;P.z+=2.9;}
+else if(lay<.78){float an=a.x*3.14159,z=fract(a.y*.5+.5-gT*.045)*7.;float R=1.05-h*.20;P=vec3(cos(an+z*.25*(uK.w-.5))*R,sin(an+z*.25*(uK.w-.5))*R,z+.15);}
+else{float th=a.x*3.14159,ph=a.y*1.5708,R=1.+h*.24;P=R*vec3(cos(ph)*cos(th),sin(ph),cos(ph)*sin(th));P.xz=rot(gT*.16)*P.xz;P.yz=rot(.5*sin(gT*.09)+.3)*P.yz;P.z+=2.5;}
+float f=1.5;vec2 sc=P.xy*f/max(P.z,.05);sc/=uAspect>1.?vec2(uAspect,1.):vec2(1.,1./uAspect);gl_Position=vec4(sc,0.,1.);if(P.z<.12)gl_Position=vec4(3.);
+float k=clamp(h*.4+.5,0.,1.);gl_PointSize=clamp(uPxH*(uJ.x>.78?.6:1.)*(.0075+.012*k)*(1.+.8*uB.x*k)*(2.6/max(P.z,.3)),1.5,26.);
+vC=vec4(pal(k*.7+uJ.w+.15*sin(tt*.1+a.x*2.))*(.25+.85*k),smoothstep(6.5,2.,P.z)*smoothstep(.12,.7,P.z)*(uJ.x>.78?smoothstep(2.7,1.6,P.z)*.42:1.));}`;
+// Umwelt: threads and motes strung along shapes from four dimensions, turning through one another
+const MOTES_VS = `attribute vec4 a;attribute vec2 b;uniform mat4 uR4;uniform vec4 uPul;uniform float uLine,uDen;varying vec4 vC;
+void main(){vec4 q=uR4*a;vec3 g=q.xyz*(2.3/(2.3-q.w));float r=length(g)+1e-4;
+g+=g/r*(.20*uB.y*sin(g.y*5.+gT*2.)+.12*uB.z*sin(r*14.-gT*4.)+.16*uB.x);
+float hot=0.;for(int i=0;i<2;i++){vec2 u=i==0?uPul.xy:uPul.zw;float k=(r-u.x)*5.;hot+=u.y*exp(-k*k);}g+=g/r*hot*.18;
+g+=.06*uK.z*vec3(sin(g.y*2.1+gT*.5),sin(g.z*1.9+gT*.4),sin(g.x*1.8-gT*.45));
+float z=2.55-uJ.y*.5-g.z;vec2 sc=g.xy*1.5/max(z,.05);sc/=uAspect>1.?vec2(uAspect,1.):vec2(1.,1./uAspect);gl_Position=vec4(sc,0.,1.);if(z<.15)gl_Position=vec4(3.);
+float h=hash(b*vec2(37.,11.));gl_PointSize=clamp(uPxH*(.0036*(.6+h*1.5+hot*2.2+uB.z*step(.9,h)*3.+(uJ.x>.8?5.*h*h:0.)))*(2.4/max(z,.3)),1.2,30.);
+vec3 c=pal(b.x*(.3+uJ.z*1.6)+.12*sin(b.y*6.283*(1.+floor(uK.y*4.)))+gT*.01);
+vC=vec4(c*uDen*(.18+1.15*hot+.22*uB.w+.25*uB.x),mix(1.,.3,smoothstep(2.2,4.4,z))*mix(1.,.13+.3*uB.y,uLine));}`;
+const DOT_FS = `varying vec4 vC;uniform float uLine;void main(){float a=1.;if(uLine<.5){vec2 p=gl_PointCoord*2.-1.;float r=dot(p,p);a=exp(-r*2.6)*smoothstep(1.,.6,r);}gl_FragColor=vec4(vC.rgb*vC.a*a,1.);}`;
+const TAU = Math.PI * 2;
+function flowline(f, dt, start, n){ let p = start.slice(); const out = [];
+  for (let i = 0; i < 1200 + n; i++){ for (let j = 0; j < 2; j++){ const d = f(p); p = p.map((q, k) => q + d[k] * dt); } if (i >= 1200) out.push(p); } return out; }
+const STR = 72, PTS = 113;   // threads, and points along each
+const FORMS4 = {
+  hopf: r => { const nr = 3 + Math.floor(r() * 4); return (i, u) => { const k = i % nr, e = (.18 + .64 * (k + .5) / nr) * Math.PI / 2, ph = Math.floor(i / nr) / (STR / nr) * TAU + k, a = u * TAU; return [Math.cos(e) * Math.cos(a + ph), Math.cos(e) * Math.sin(a + ph), Math.sin(e) * Math.cos(a), Math.sin(e) * Math.sin(a)]; }; },
+  torus: r => { const p = 1 + Math.floor(r() * 3), q = p === 1 ? 2 + Math.floor(r() * 2) : p === 2 ? 3 : 2, w = r() * .35, n = 2 + Math.floor(r() * 4); return (i, u) => { const o = i / STR * TAU, a = u * TAU * p + o, b = u * TAU * q, e = Math.PI / 4 + w * Math.sin(n * o + a); return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e) * Math.cos(b), Math.sin(e) * Math.sin(b)]; }; },
+  klein: r => { const q = .42 + r() * .15, tw = r() < .5 ? .5 : 1.5; return (i, u) => { const o = i % 3 ? [u * TAU, i / STR * TAU] : [i / STR * TAU, u * TAU], c = .62 + q * Math.cos(o[1]); return [c * Math.cos(o[0]), c * Math.sin(o[0]), q * 1.5 * Math.sin(o[1]) * Math.cos(o[0] * tw), q * 1.5 * Math.sin(o[1]) * Math.sin(o[0] * tw)]; }; },
+  lorenz: () => { const L = flowline(p => [10 * (p[1] - p[0]), p[0] * (28 - p[2]) - p[1], p[0] * p[1] - 2.667 * p[2]], .003, [1, 1, 20], STR * PTS); return (i, u, j) => { const p = L[Math.min(L.length - 1, i * (PTS - 1) + j)]; return [p[0] / 21, (p[2] - 25) / 21, p[1] / 24, .15 * Math.sin(i)]; }; },
+  halvorsen: () => { const L = flowline(p => [-1.4 * p[0] - 4 * p[1] - 4 * p[2] - p[1] * p[1], -1.4 * p[1] - 4 * p[2] - 4 * p[0] - p[2] * p[2], -1.4 * p[2] - 4 * p[0] - 4 * p[1] - p[0] * p[0]], .0028, [-5, 0, 0], STR * PTS); return (i, u, j) => { const p = L[Math.min(L.length - 1, i * (PTS - 1) + j)]; return [(p[0] + 3) / 9, (p[1] + 3) / 9, (p[2] + 3) / 9, 0]; }; },
+  shell: r => { const b = .13 + r() * .1, ar = .4 + r() * .25, hh = .6 + r(); return (i, u) => { const long = i % 4, th = long ? (u - 1) * TAU * 3 : (i / STR - 1) * TAU * 3, vv = long ? i / STR * TAU : u * TAU, g = Math.exp(b * th), t = ar * g; return [(g * .8 + t * Math.cos(vv)) * Math.cos(th) * .8, (g * .8 + t * Math.cos(vv)) * Math.sin(th) * .8, (t * Math.sin(vv) - hh * g + .5) * .8, .2 * Math.sin(th)]; }; }
+};
+// every look: how it is drawn, how many pixels it needs, how much of Driftfield's ink and smoke goes with it
+const LOOKS = {
+  drift:  { family: 'drift' }, drift2: { family: 'drift' }, drift3: { family: 'drift' },
+  ...Object.fromEntries(Object.keys(CAVES).map(k => [k, { family: 'cave', px: 60000, fs: () => LOOK_GLSL + CAVES[k] + CAVE_MAIN }])),
+  ...Object.fromEntries(Object.keys(SHEETS).map(k => [k, { family: 'sheet', px: 115000, deriv: true, fs: () => LOOK_GLSL + SHEETS[k] + SHEET_MAIN }])),
+  strings: { family: 'strings', px: 150000, fs: () => LOOK_GLSL + STRINGS_FS }, rings: { family: 'strings', px: 150000, fs: () => LOOK_GLSL + STRINGS_FS },
+  waves:  { family: 'waves', px: 260000, points: true }, tunnel: { family: 'waves', px: 260000, points: true }, globe: { family: 'waves', px: 260000, points: true },
+  ...Object.fromEntries(Object.keys(FORMS4).map(k => [k, { family: 'motes', px: 260000, points: true, lines: true }]))
+};
+const lookProgs = {};
+function lookProg(id){
+  const k = LOOKS[id], key = k.points ? k.family : id.replace('rings', 'strings');
+  if (!(key in lookProgs)){
+    try { lookProgs[key] = k.points ? glProg(DOT_FS, COMMON + LOOK_GLSL + (k.family === 'waves' ? WAVES_VS : MOTES_VS)) : glProg(k.fs(), VS, k.deriv ? '#extension GL_OES_standard_derivatives : enable\n' : ''); }
+    catch (e) { console.error(id, e); lookProgs[key] = null; }
+  }
+  return lookProgs[key];
+}
+// load a look: its shader, its texture and, for the dotted ones, its points. False if this device can't draw it.
+const look = { id: 'drift', T: null, w: 1, buf: null, idx: null, n: 0, nl: 0, tgt: null, rot: [0, 0, 0] };
+function loadLook(T){
+  let id = T.look; if (!LOOKS[id]) id = 'drift';
+  const k = LOOKS[id];
+  if (k.family !== 'drift' && !lookProg(id)) id = 'drift';
+  look.id = id; look.T = T; if (id === 'drift' || k.family === 'drift') return;
+  if (k.points){
+    const data = [], ids = []; let s = Math.floor(T.seed * 1e6); const r = () => { s = (s * 16807 + 11) % 2147483647; return s / 2147483647; };
+    if (k.family === 'waves'){ const N = 76; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) data.push((x + .5) / N * 2 - 1, (y + .5) / N * 2 - 1, 0, 0, 0, 0); }
+    else {
+      const f = FORMS4[id](r);
+      for (let i = 0; i < STR; i++) for (let j = 0; j < PTS; j++){ data.push(...f(i, j / (PTS - 1), j), i / STR, j / (PTS - 1)); if (j) ids.push(i * PTS + j - 1, i * PTS + j); }
+    }
+    if (!look.buf){ look.buf = gl.createBuffer(); look.idx = gl.createBuffer(); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, look.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 24, 16);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, look.idx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ids), gl.STATIC_DRAW);
+    look.n = data.length / 6; look.nl = ids.length;
+  }
+  sizeLook();
+}
+function sizeLook(){
+  const k = LOOKS[look.id]; if (!k || !k.px || !simA) return;
+  const cv = $('#tripCv'), s = Math.min(1, Math.sqrt(k.px * trip.quality / (cv.width * cv.height))), w = Math.max(2, Math.round(cv.width * s)), h = Math.max(2, Math.round(cv.height * s));
+  if (look.tgt && look.tgt.w === w && look.tgt.h === h) return;
+  if (look.tgt){ gl.deleteTexture(look.tgt.tex); gl.deleteFramebuffer(look.tgt.fb); }
+  look.tgt = makeTarget(w, h, gl.UNSIGNED_BYTE);
+}
+const strU = new Float32Array(24); for (let i = 0; i < 6; i++) strU.set([0, i, 1 + i % 3, 0], i * 4);
+const pulse = [{ r: 9, s: 0 }, { r: 9, s: 0 }]; let pulseI = 0;
+function pluckString(i, a){ const j = i * 4; strU[j] = Math.min(1.1, strU[j] * .5 + a); strU[j + 2] = pick([1, 1, 2, 3, 4]); }
+function matrix4(){
+  const m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], [a, b, c] = look.rot;
+  const turn = (x, y, t) => { const co = Math.cos(t), si = Math.sin(t); for (let k = 0; k < 4; k++){ const p = m[k * 4 + x], q = m[k * 4 + y]; m[k * 4 + x] = co * p - si * q; m[k * 4 + y] = si * p + co * q; } };
+  turn(0, 3, a); turn(1, 2, b); turn(0, 1, c); return m;
+}
+function drawLook(dt, hue, react){
+  const k = LOOKS[look.id], T = look.T, f = k.family;
+  trip.z += dt * T.pace * (.45 + .7 * react[3] + 1.5 * react[0]);
+  for (let i = 0; i < 6; i++){ strU[i * 4] *= Math.exp(-dt * 1.9); strU[i * 4 + 1] += dt * (17 + i * 3); }
+  pulse.forEach(p => { p.r += dt * 1.5; p.s *= Math.exp(-dt * 1.3); });
+  const dir = T.k[4] > .5 ? 1 : -1; look.rot[0] += dt * dir * (.10 + .22 * react[3] + .5 * react[0]); look.rot[1] += dt * (.07 + .2 * react[1]); look.rot[2] += dt * .05;
+  const P = lookProg(look.id); if (!P) return;
+  drawTo(look.tgt, P); setPal(P); P.f('uHue', hue); P.v3('uBack', trip.cur.back);
+  P.gl4('uB', ...react); P.gl4('uK', T.k[0], T.k[1], T.k[2], T.k[3]);
+  let jx = T.k[4]; if (look.id === 'strings') jx *= .6; if (look.id === 'rings') jx = .63 + jx * .37;
+  if (look.id === 'waves') jx *= .49; if (look.id === 'tunnel') jx = .6; if (look.id === 'globe') jx = .9;
+  P.gl4('uJ', jx, T.k[5], T.k[6], T.k[7]); P.f('uS', T.seed * 20); P.f('uPxH', look.tgt.h);
+  P.v3('uCam', [.22 * Math.sin(trip.z * .3), .18 * Math.cos(trip.z * .23), trip.z]);
+  if (f === 'strings') P.v4a('uStr[0]', strU);
+  if (k.points){
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    P.f('uLine', 0);
+    if (f === 'motes'){
+      P.m4('uR4', matrix4()); P.f('uDen', { hopf: .42, torus: .4, klein: .6 }[look.id] || 1); P.gl4('uPul', pulse[0].r, pulse[0].s, pulse[1].r, pulse[1].s);
+      if (T.k[2] > .2){ P.f('uLine', 1); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, look.idx); gl.drawElements(gl.LINES, look.nl, gl.UNSIGNED_SHORT, 0); P.f('uLine', 0); }
+    }
+    gl.drawArrays(gl.POINTS, 0, look.n); gl.disable(gl.BLEND);
+  } else quad4();
 }
 function setPal(P){ P.v3('uP0', trip.cur.pal[0]); P.v3('uP1', trip.cur.pal[1]); P.v3('uP2', trip.cur.pal[2]); P.v3('uP3', trip.cur.pal[3]); }
 function bindTex(unit, tex){ gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); }
@@ -1988,15 +2219,19 @@ function tripLoop(now){
   // a new roll eases in over a couple of seconds
   const k = 1 - Math.exp(-dt * 1.6);
   KEYS.forEach(key => { trip.P[key] += (trip.T[key] - trip.P[key]) * k; });
-  trip.P.brush += (trip.T.brush - trip.P.brush) * k;
+  ['brush', 'mist', 'smear'].forEach(key => { trip.P[key] += (trip.T[key] - trip.P[key]) * k; });
+  // melt from one look to the next: the old one fades into its own trails, then the new one rises
+  if (look.T !== trip.T){ look.w -= dt / .45; if (look.w <= 0){ look.w = 0; loadLook(trip.T); } } else look.w = Math.min(1, look.w + dt / .9);
   readLevels(dt); easeAnswers(dt); derive();
   const L = trip.L, c = trip.cur, still = trip.calm ? .6 : 1;
   // Driftfield's steady current, always moving. The music's overall energy only nudges its pace.
-  const pace = c.speed * (.62 + .5 * L.energy) * still;
+  const pace = c.speed * (.5 + .4 * L.energy + 1.9 * L.kick) * still;
   trip.t += dt * pace;
   trip.hue = ((trip.hue || 0) + dt * .0025) % 1;
   const step = Math.min(2.5, Math.max(.25, dt * 60)) * pace, chaos = c.chaos * (1 + .3 * L.mid + M.stir), hue = trip.hue + M.tint;
   gl.activeTexture(gl.TEXTURE0);
+  const kind = LOOKS[look.id], framed = kind.family !== 'drift', w = smooth3(look.w), amt = trip.calm ? .45 : 1;
+  if (framed) drawLook(dt * still, hue, [L.kick * 1.45 * amt, L.mid * 1.1 * amt, L.note * 1.35 * amt, L.energy]);
   // the slow noise, every other frame
   if (!trip.fieldFresh || trip.frame++ % 2 === 0){
     drawTo(field, fieldP);
@@ -2005,13 +2240,16 @@ function tripLoop(now){
   }
   // carry the light along the current and add new ink
   let P = simP; drawTo(simB, P); setPal(P); P.f('uHue', hue);
+  bindTex(4, framed ? look.tgt.tex : field.tex); P.i('uLook', 4);
+  const stay = trip.P.smear, sixty = dt * 60;
+  P.f('uRep', framed && !kind.points ? (1 - Math.pow(stay, sixty)) * w : 0); P.f('uAdd', framed && kind.points ? (1 - Math.pow(stay, sixty)) * w * 1.5 : 0);
   bindTex(1, field.tex); P.i('uField', 1); bindTex(0, simA.tex); P.i('uPrev', 0);
-  P.v2('uTexel', 1 / simB.w, 1 / simB.h); P.v2('uWind', M.windX * .0011, M.windY * .0011);
+  P.v2('uTexel', 1 / simB.w, 1 / simB.h); P.v2('uWind', M.windX * .002, M.windY * .002);
   P.gl4('uEddy', eddy.x, eddy.y, M.eddy * .02, 14);
   P.f('uDensity', c.density); P.f('uChaos', chaos); P.f('uGlow', c.glow);
-  P.f('uDecay', Math.pow(.86 + (.993 - .86) * c.trail, step)); P.f('uFloor', floorAmt * step); P.f('uStep', step);
-  P.f('uInk', c.ink * (1 + .3 * L.bass + M.ink) * (1 + 2 * Math.exp(-(now - trip.opened) / 1500)));
-  P.f('uPull', c.pull + M.pull); P.f('uSpin', c.spin + M.turn); P.f('uStars', .5 * L.high + M.stars);
+  P.f('uDecay', kind.points ? Math.pow(stay, sixty) : framed ? Math.pow(.985, sixty) : Math.pow(.86 + (.993 - .86) * c.trail, step)); P.f('uFloor', floorAmt * (framed ? .5 : step)); P.f('uStep', step);
+  P.f('uInk', c.ink * trip.P.mist * (.75 + .5 * L.bass + 1.2 * L.kick + M.ink) * (1 + 2 * Math.exp(-(now - trip.opened) / 1500)));
+  P.f('uPull', (framed ? c.pull * .5 : c.pull) + M.pull * 1.5 + 2.2 * L.kick * trip.side * amt); P.f('uSpin', (framed ? c.spin * .5 : c.spin) + M.turn * 1.5); P.f('uStars', (.5 * L.high + 1.2 * L.note + M.stars) * (framed ? .4 : 1));
   for (let i = 0; i < 4; i++) spawnU[i * 4 + 2] += dt * .8;
   P.v4a('uSpawn[0]', spawnU); P.v3a('uSpawnCol[0]', spawnCol);
   updatePointer(dt);
@@ -2025,8 +2263,8 @@ function tripLoop(now){
   // show
   P = dispP; drawTo(null, P); setPal(P); P.f('uHue', hue);
   bindTex(2, bloom.tex); P.i('uBloom', 2); bindTex(1, field.tex); P.i('uField', 1);
-  P.f('uGlow', c.glow * .8); P.f('uRipple', Math.min(1.9, c.ripple * .8 + .35 * L.mid + M.ripple)); P.f('uSat', c.sat); P.f('uExpo', 1.05);
-  P.f('uSwell', .07 * L.bass * still); P.v3('uBack', c.back);
+  P.f('uGlow', c.glow * (framed && !kind.points ? .3 : .8)); P.f('uRipple', Math.min(1.9, c.ripple * .8 * (framed ? .5 : 1) + .4 * L.mid + M.ripple)); P.f('uSat', c.sat); P.f('uExpo', 1.05);
+  P.f('uSwell', (.62 * L.kick + .2 * L.note + .14 * L.mid - .1) * amt); P.f('uKick', L.kick * amt); P.v3('uBack', c.back);
   let ringing = false; for (let i = 0; i < 6; i++) if (touchU[i * 4 + 2] < 4) ringing = true;
   P.v4a('uTouch[0]', touchU); P.f('uTouchAmp', ringing ? (tm === 2 ? 1.6 * tk : .5) * .7 : 0);
   // photos drift in, linger, and drift out again
@@ -2048,12 +2286,14 @@ function syncTrip(){
   let msg = '';
   if (!state.queue || !remotePlaying()) msg = 'Play some music and the visuals will move with it';
   else if (!canFollow() && !(IOS && trip.open && state.queue)) msg = state.car ? 'Visuals can’t hear the music in car mode' : (state.remote && IOS) ? 'Visuals can’t hear AirPlay music on iPhone' : 'This browser won’t let the visuals hear the music';
+  else if (IOS && !aheadReady() && playTime() < ((state.queue.index >= 0 && audio.duration) || 1e9) - 3) msg = 'Tuning in to the song…';
   el.textContent = msg; el.hidden = !msg;
 }
 function applyTrip(target){
-  trip.T = target; if (!trip.P) trip.P = { ...target };
+  trip.T = target; const first = !trip.P; if (first) trip.P = { ...target };
   derive(); tintFromPalette();
-  store.set('trip2', target);
+  if (first){ loadLook(target); look.w = 1; }   // later rolls melt across in tripLoop
+  store.set('trip3', target);
 }
 async function openTrip(){
   if (trip.open) return;
@@ -2070,8 +2310,8 @@ async function openTrip(){
   tripResize();
   if (store.get('photos', true) && !trip.img) nextPhoto();
   if (!store.get('tripWarned', false)){ store.set('tripWarned', true); setTimeout(() => toast('Trip out moves with the music. For something gentler, turn on Calmer visuals in Settings.'), 600); }
-  const saved = store.get('trip2', null);
-  applyTrip(saved && 'touchMode' in saved ? saved : randomTrip());
+  const saved = store.get('trip3', null);
+  applyTrip(saved && saved.look && saved.k ? saved : randomTrip());
   trip.calm = store.get('calm', false); trip.photos = store.get('photos', true); trip.opened = performance.now();   // fills in quickly at first
   syncTrip();
   trip.last = 0; trip.raf = requestAnimationFrame(tripLoop);
@@ -2080,7 +2320,7 @@ async function openTrip(){
 function closeTrip(){
   if (!trip.open) return;
   if (IOS && graph && audio.routed){ try { const g = graph.pre.gain; g.cancelScheduledValues(ctx.currentTime); g.setTargetAtTime(0, ctx.currentTime, .025); } catch {} }
-  trip.open = false;
+  trip.open = false; if (graph) graph.an.smoothingTimeConstant = .82;
   setTimeout(() => { if (!trip.open) cancelAnimationFrame(trip.raf); }, 320);   // keep drawing while it fades
   if (state.queue){ if (IOS && audio.routed) setTimeout(() => { if (!trip.open) ensureGraph(); }, 90); else ensureGraph(); }
   const el = $('#trip'); el.classList.add('closing');
@@ -2090,11 +2330,9 @@ function closeTrip(){
 }
 function requestCloseTrip(){ closeTrip(); if (nav.trip){ nav.trip = false; nav.skipPop = true; history.back(); } }
 let diceX = 0, diceY = 0;
-function segueShift(){   // one song runs into the next: ease toward a new look and new answers
+function segueShift(){   // one song runs into the next: melt into a new picture
   if (!trip.T) return;
-  const r = randomTrip();
-  trip.T = { ...trip.T, palette: r.palette, terrain: r.terrain, dream: r.dream, gravity: r.gravity };
-  newPassage(0, performance.now() / 1000); store.set('trip2', trip.T);
+  applyTrip(randomTrip()); newPassage(0, performance.now() / 1000);
 }
 // Screensaver: open Trip out after 3 quiet minutes of music
 let lastInput = Date.now();
@@ -2561,7 +2799,7 @@ setInterval(() => {
    Instead of tapping the playing sound, quietly download the song a little ahead of where it's playing,
    decode it in small pieces, and keep only a timeline of bass, mids, highs, beats, and hits.
    Runs only while Trip out is open. */
-const ahead = { id: 0, url: '', chunks: [], beats: [], hits: [], until: 0, busy: false, ctl: null, lastBeatSent: -1, lastHitSent: -1 };
+const ahead = { id: 0, url: '', chunks: [], beats: [], hits: [], until: 0, busy: false, done: false, ctl: null, lastBeatSent: -1, lastHitSent: -1 };
 const aheadWanted = () => IOS && state.queue && !state.casting && tripIsOpen();
 const playTime = () => state.casting && remotePlayer ? remotePlayer.currentTime : audio.currentTime;
 const BR1 = [0,32,40,48,56,64,80,96,112,128,160,192,224,256,320], BR2 = [0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
@@ -2574,11 +2812,12 @@ function mp3Frame(b, i){
   return { len: Math.floor((v1 ? 144 : 72) * br / sr) + pad, samples: v1 ? 1152 : 576, sr };
 }
 function aheadStop(){ ahead.id++; try { ahead.ctl && ahead.ctl.abort(); } catch {} ahead.ctl = null; ahead.busy = false; }
-function aheadReset(url){ aheadStop(); Object.assign(ahead, { url, chunks: [], beats: [], hits: [], until: 0, lastBeatSent: -1, lastHitSent: -1, f: { lp1: 0, lp2: 0, lp3: 0, prevB: 0, prevMH: 0, fluxAvg: .01, mhAvg: .01, mx: [1e-4, 1e-4, 1e-4] } }); }
+function aheadReset(url){ aheadStop(); Object.assign(ahead, { url, done: false, chunks: [], beats: [], hits: [], until: 0, lastBeatSent: -1, lastHitSent: -1, f: { lp1: 0, lp2: 0, lp3: 0, prevB: 0, prevMH: 0, fluxAvg: .01, mhAvg: .01, mx: [1e-4, 1e-4, 1e-4] } }); }
 async function aheadRun(){
   if (ahead.busy || !aheadWanted()) return;
   const q = state.queue, url = q.tracks[q.index].url;
   if (ahead.url !== url) aheadReset(url);
+  else if (ahead.done){ if (aheadReady() || playTime() > ahead.until - 2) return; aheadReset(url); }   // finished: only read again after a jump back
   ahead.busy = true; const my = ahead.id;
   const ctlr = new AbortController(); ahead.ctl = ctlr;
   try {
@@ -2589,9 +2828,11 @@ async function aheadRun(){
     const oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 2, 44100);
     const flush = async () => {
       if (pos <= chunkStart) return;
-      const bytes = buf.slice(chunkStart, pos).buffer, t0 = sampleBase / rate;
+      const bytes = buf.slice(chunkStart, pos).buffer, t0 = sampleBase / rate, t1 = (sampleBase + samples) / rate;
       sampleBase += samples; samples = 0; frames = 0;
-      try { const ab = await oc.decodeAudioData(bytes); if (my === ahead.id) aheadAnalyze(ab, t0); } catch {}
+      // already played: count it, but don't spend time decoding it. This is what lets the visuals join mid-song right away.
+      if (t1 < playTime() - 1) ahead.until = t1;
+      else try { const ab = await oc.decodeAudioData(bytes); if (my === ahead.id) aheadAnalyze(ab, t0); } catch {}
       buf = buf.slice(pos); pos = 0; chunkStart = 0;
     };
     while (my === ahead.id){
@@ -2608,9 +2849,9 @@ async function aheadRun(){
         if (!f){ pos++; if (frames === 0) chunkStart = pos; continue; }
         if (pos + f.len > buf.length) break;
         rate = f.sr; pos += f.len; frames++; samples += f.samples;
-        if (frames >= 1200){ await flush(); }      // about 30 seconds per piece, cut exactly on frame boundaries
+        if (frames >= (ahead.chunks.length ? 1200 : 230)){ await flush(); }      // six-second pieces until the first is ready, then about 30, cut exactly on frame boundaries
       }
-      if (done){ await flush(); break; }
+      if (done){ await flush(); if (my === ahead.id) ahead.done = true; break; }
     }
   } catch {}
   if (my === ahead.id){ ahead.busy = false; ahead.ctl = null; }
@@ -2648,7 +2889,7 @@ function aheadLevels(t){
 }
 const aheadReady = () => !!(ahead.chunks.length && aheadLevels(playTime()));
 // keep it running when wanted, stop it when not, and start over on each new song
-setInterval(() => { if (aheadWanted()){ if (state.queue && ahead.url !== state.queue.tracks[state.queue.index].url) aheadReset(''); aheadRun(); } else if (ahead.busy) aheadStop(); }, 1000);
+setInterval(() => { if (aheadWanted()){ if (state.queue && ahead.url !== state.queue.tracks[state.queue.index].url) aheadReset(''); else if (ahead.busy && ahead.chunks.length && playTime() < ahead.chunks[0].t0 - 1) aheadReset(''); aheadRun(); } else if (ahead.busy) aheadStop(); }, 1000);
 
 addEventListener('hashchange', () => { if (/@\d+:\d+$/.test(location.hash)) location.reload(); });
 
