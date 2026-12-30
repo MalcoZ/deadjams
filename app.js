@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.5 */
-const APP_VERSION = '2026.12.30.5';
+/* deadjams app, version 2026.12.30.6 */
+const APP_VERSION = '2026.12.30.6';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -282,7 +282,7 @@ async function loadYear(y, keepDetail){
 }
 async function searchSong(q, year = null){
   if ($('#sotdMobile')) $('#sotdMobile').innerHTML = '';
-  state.mode = 'song'; state.song = q; state.label = year ? `${q}, ${year}` : q; state.verLen = {}; state.noMatch = {}; $('#sort option[value="longest"]').hidden = false;
+  state.mode = 'song'; state.song = q; state.label = year ? `${q}, ${year}` : q; state.verLen = {}; state.noMatch = {};
   state.sort = 'rating'; state.sortAuto = true; $('#sort').value = 'rating';
   markDial();
   if (document.body.classList.contains('viewing') && mq.matches) closeDetail();
@@ -332,7 +332,6 @@ async function loadList(getter, preview){
 }
 function leaveSong(){
   state.song = null; $('#songq').value = '';
-  $('#sort option[value="longest"]').hidden = true; if (state.sort === 'longest'){ state.sort = 'rating'; $('#sort').value = 'rating'; }
   $('#songStats').hidden = true;
   state.sortAuto = false;
 }
@@ -344,9 +343,7 @@ function visible(){
   const sorters = {
     date: (a, b) => a.date.localeCompare(b.date),
     rating: (a, b) => bayes(b) - bayes(a),
-    reviews: (a, b) => b.reviews - a.reviews,
-    popular: (a, b) => b.downloads - a.downloads,
-    longest: (a, b) => (state.verLen[keyOf(b)] || -1) - (state.verLen[keyOf(a)] || -1)
+    reviews: (a, b) => b.reviews - a.reviews
   };
   return list.slice().sort(sorters[state.sort]);
 }
