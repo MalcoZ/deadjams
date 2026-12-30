@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30 */
-const APP_VERSION = '2026.12.30';
+/* deadjams app, version 2026.12.30.2 */
+const APP_VERSION = '2026.12.30.2';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1139,19 +1139,19 @@ const artCache = new Map();
 function coverArt(g){
   if (artCache.has(g.date)) return artCache.get(g.date);
   const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d');
-  const gr = x.createLinearGradient(0, 0, 512, 512); gr.addColorStop(0, '#2148b8'); gr.addColorStop(.55, '#0b1a4a'); gr.addColorStop(1, '#040a1f');
+  const gr = x.createLinearGradient(0, 0, 512, 512); gr.addColorStop(0, '#2f5f80'); gr.addColorStop(.55, '#132433'); gr.addColorStop(1, '#060c12');
   x.fillStyle = gr; x.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 10; i++){ x.strokeStyle = `rgba(150,195,255,${.04 + i * .014})`; x.lineWidth = 2; x.beginPath(); x.arc(420, 96, 30 + i * 34, 0, Math.PI * 2); x.stroke(); }
+  for (let i = 0; i < 10; i++){ x.strokeStyle = `rgba(169,216,245,${.04 + i * .014})`; x.lineWidth = 2; x.beginPath(); x.arc(420, 96, 30 + i * 34, 0, Math.PI * 2); x.stroke(); }
   const p = parts(g.date), label = validDate(g.date) ? `${p.m}.${p.d}.${String(p.y).slice(2)}` : String(p.y);
   let fs = 150; x.font = `850 ${fs}px "Schibsted Grotesk", system-ui, sans-serif`;
   while (x.measureText(label).width > 440 && fs > 60){ fs -= 6; x.font = `850 ${fs}px "Schibsted Grotesk", system-ui, sans-serif`; }
-  x.fillStyle = '#eef4ff'; x.fillText(label, 36, 320);
-  x.font = '650 30px "Schibsted Grotesk", system-ui, sans-serif'; x.fillStyle = '#d6e4ff';
+  x.fillStyle = '#ecf6fc'; x.fillText(label, 36, 320);
+  x.font = '650 30px "Schibsted Grotesk", system-ui, sans-serif'; x.fillStyle = '#e6f6ff';
   const words = g.venue.split(' '); let line = '', y = 372, lines = 0;
   for (const w of words){ const tl = line ? line + ' ' + w : w; if (x.measureText(tl).width > 440 && line){ x.fillText(line, 36, y); y += 36; line = w; if (++lines === 2) break; } else line = tl; }
   if (lines < 2) x.fillText(line, 36, y);
-  x.font = '500 22px "Schibsted Grotesk", system-ui, sans-serif'; x.fillStyle = '#93a9d6'; x.fillText(g.coverage || '', 36, y + 34);
-  x.font = '900 30px "Unbounded", "Schibsted Grotesk", sans-serif'; x.fillStyle = '#9fcfff'; x.fillText('deadjams', 36, 478);
+  x.font = '500 22px "Schibsted Grotesk", system-ui, sans-serif'; x.fillStyle = '#90a8b8'; x.fillText(g.coverage || '', 36, y + 34);
+  x.font = '900 30px "Unbounded", "Schibsted Grotesk", sans-serif'; x.fillStyle = '#a9d8f5'; x.fillText('deadjams', 36, 478);
   const url = c.toDataURL('image/png'); artCache.set(g.date, url); return url;
 }
 let posT = 0;

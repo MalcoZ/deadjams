@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <script>
-/* deadjams lives at deadjams-nine.vercel.app now. The old GitHub Pages address forwards there,
+/* deadjams lives at deadjams-app.vercel.app now. Its earlier addresses forward there,
    carrying favorites, history and settings along so nothing is lost. */
 (function(){
-  var OLD = 'malcoz.github.io', NEW = 'https://deadjams-nine.vercel.app/';
+  var OLD = ['malcoz.github.io', 'deadjams-nine.vercel.app'], NEW = 'https://deadjams-app.vercel.app/';
   try {
-    if (location.hostname === OLD){
+    if (OLD.indexOf(location.hostname) >= 0){
       var data = {};
       try { for (var i = 0; i < localStorage.length; i++){ var k = localStorage.key(i); if (k.indexOf('taperoom:') === 0) data[k] = localStorage.getItem(k); } } catch (e) {}
       location.replace(NEW + location.search + '#move=' + encodeURIComponent(JSON.stringify(data)) + '&at=' + encodeURIComponent(location.hash.slice(1)));
@@ -18,8 +18,8 @@
     if (!m) return;
     var at = decodeURIComponent(m[2]);
     history.replaceState(null, '', location.pathname + location.search + (at ? '#' + at.replace(/^#/, '') : ''));
-    // Only accept data sent by the old address, and never overwrite anything already saved here
-    if (document.referrer.indexOf('https://' + OLD + '/') !== 0) return;
+    // Only accept data sent by an old address, and never overwrite anything already saved here
+    if (!OLD.some(function(o){ return document.referrer.indexOf('https://' + o + '/') === 0; })) return;
     var saved = JSON.parse(decodeURIComponent(m[1]));
     for (var key in saved) if (key.indexOf('taperoom:') === 0 && localStorage.getItem(key) === null) localStorage.setItem(key, saved[key]);
   } catch (e) {}
@@ -27,6 +27,18 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>deadjams — Grateful Dead shows from the Internet Archive</title>
+<meta name="description" content="Pick a year, pick a show, press play. Thousands of live Grateful Dead recordings from the Internet Archive.">
+<link rel="canonical" href="https://deadjams-app.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="deadjams">
+<meta property="og:title" content="deadjams: Grateful Dead shows, streaming">
+<meta property="og:description" content="Pick a year, pick a show, press play. Thousands of live Grateful Dead recordings from the Internet Archive.">
+<meta property="og:url" content="https://deadjams-app.vercel.app/">
+<meta property="og:image" content="https://deadjams-app.vercel.app/share-card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The deadjams name beside a pale blue cassette tape">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0b1620">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -46,14 +58,14 @@ window.DJ_GA_ID = 'G-R6JJM00ZHP';
   gtag('config', id, { app_name: 'deadjams', display_mode: (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone ? 'home_screen' : 'browser' });
 })();
 </script>
-<link rel="icon" id="favLink" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23a6d4ff'/><stop offset='.5' stop-color='%237a9dff'/><stop offset='1' stop-color='%23bba5ff'/></linearGradient></defs><rect x='3' y='13' width='58' height='38' rx='6' fill='url(%23g)'/><rect x='9' y='18' width='46' height='20' rx='3' fill='%230b1a4a' opacity='.22'/><rect x='15' y='23' width='34' height='11' rx='5.5' fill='%230b1a4a'/><circle cx='23' cy='28.5' r='4' fill='url(%23g)'/><circle cx='41' cy='28.5' r='4' fill='url(%23g)'/><circle cx='23' cy='28.5' r='1.4' fill='%230b1a4a'/><circle cx='41' cy='28.5' r='1.4' fill='%230b1a4a'/><path d='M17 51 L20.5 43 H43.5 L47 51 Z' fill='%230b1a4a' opacity='.3'/><circle cx='8' cy='18' r='1.3' fill='%230b1a4a' opacity='.35'/><circle cx='56' cy='18' r='1.3' fill='%230b1a4a' opacity='.35'/></svg>">
+<link rel="icon" id="favLink" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23e6f6ff'/><stop offset='.5' stop-color='%23a9d8f5'/><stop offset='1' stop-color='%238fb0ff'/></linearGradient></defs><rect x='3' y='13' width='58' height='38' rx='6' fill='url(%23g)'/><rect x='9' y='18' width='46' height='20' rx='3' fill='%230b1620' opacity='.22'/><rect x='15' y='23' width='34' height='11' rx='5.5' fill='%230b1620'/><circle cx='23' cy='28.5' r='4' fill='url(%23g)'/><circle cx='41' cy='28.5' r='4' fill='url(%23g)'/><circle cx='23' cy='28.5' r='1.4' fill='%230b1620'/><circle cx='41' cy='28.5' r='1.4' fill='%230b1620'/><path d='M17 51 L20.5 43 H43.5 L47 51 Z' fill='%230b1620' opacity='.3'/><circle cx='8' cy='18' r='1.3' fill='%230b1620' opacity='.35'/><circle cx='56' cy='18' r='1.3' fill='%230b1620' opacity='.35'/></svg>">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" id="touchLink" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://archive.org" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800;900&family=Fraunces:opsz,wght,SOFT,WONK@9..144,800,100,1&family=Schibsted+Grotesk:wght@400..900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=2026.12.30">
+<link rel="stylesheet" href="app.css?v=2026.12.30.2">
 </head>
 <body>
 
@@ -205,7 +217,7 @@ window.DJ_GA_ID = 'G-R6JJM00ZHP';
       <h3>Saved data</h3>
       <button class="set-row" id="setClear"><span>Clear saved shows<small>Lists and set lists kept on this device for faster loading</small></span><b>Clear</b></button>
     </div>
-    <p class="set-credit set-version" id="appVersion">deadjams 2026.12.30</p>
+    <p class="set-credit set-version" id="appVersion">deadjams 2026.12.30.2</p>
     <p class="set-credit">Recordings, set lists, ratings, and notes come from the Internet Archive's Grateful Dead collection.</p>
     <details class="set-credit"><summary>Trip out photo credits</summary><p>Public domain and Creative Commons photos from Wikimedia Commons, tinted and blended into the visuals.</p><ul id="photoCredits"></ul></details>
   </section>
@@ -226,6 +238,6 @@ window.DJ_GA_ID = 'G-R6JJM00ZHP';
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="app.js?v=2026.12.30"></script>
+<script src="app.js?v=2026.12.30.2"></script>
 </body>
 </html>
