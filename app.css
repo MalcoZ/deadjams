@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.17 */
+/* deadjams styles, version 2026.12.30.18 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -736,7 +736,7 @@ body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))
   .list-head h2{flex:1 1 0;min-width:0}
   .list-head select{font-size:16px;padding:7px 20px 7px 6px}
   .s-meta{grid-column:auto;flex-direction:column;flex-wrap:nowrap;align-items:flex-end;gap:3px}
-  .d-date{font-size:50px;letter-spacing:-.045em;line-height:1}
+  .d-date{font-size:clamp(27px,8.8vw,36px);letter-spacing:-.04em;line-height:1.1}
   .d-venue{font-size:17px;font-weight:600;margin-top:6px}
   .d-city{font-size:15px}
   .d-row .btn,#playShow,#playMatch{flex:0 0 auto;min-height:44px;padding:9px 0;font-size:16px}

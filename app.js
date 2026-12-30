@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.17 */
-const APP_VERSION = '2026.12.30.17';
+/* deadjams app, version 2026.12.30.18 */
+const APP_VERSION = '2026.12.30.18';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -520,7 +520,7 @@ async function loadSource(id){
     state.meta = m;
     preconnect(m.server);
     primeFirst(m);
-    history.replaceState(null, '', '#' + id); store.set('here', id);
+    if (location.hash) history.replaceState(history.state, '', location.pathname);   // the address never holds a show, so reopening or reloading starts at home
   } catch (e) {
     if (state.sourceId !== id) return;
     state.metaError = e;
@@ -604,7 +604,7 @@ function renderDetail(){
   else body = tabBody(m, playingThis);
 
   el.innerHTML = `
-    <h2 class="d-date" aria-label="${esc(fmt(g.date, { month: 'long', day: 'numeric', year: 'numeric' }))}">${esc(fmtNum(g.date))}</h2>
+    <h2 class="d-date">${esc(fmt(g.date, { month: 'long', day: 'numeric', year: 'numeric' }))}</h2>
     <p class="d-venue">${esc(g.venue)}</p>
     <p class="d-city">${esc(g.coverage)}${slotLabel(g) ? ` · ${slotLabel(g)}` : ''}${src.kind !== 'Recording' ? ` <span class="badge kind">${src.kind}</span>` : ''}</p>
     <div class="d-row">
@@ -3040,7 +3040,7 @@ function keepHearing(){
 }
 setInterval(keepHearing, 700);
 
-addEventListener('hashchange', () => { if (/@\d+:\d+$/.test(location.hash)) location.reload(); });
+addEventListener('hashchange', () => { if (location.hash.length > 1) location.reload(); });
 
 // Tap the version number five times to stop (or resume) counting this device in analytics
 let verTaps = 0, verT = 0;
@@ -3078,10 +3078,10 @@ addEventListener('pageshow', e => {
 async function boot(){
   buildDial(); buildEq(); saveEq(); renderDetail();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-  // reopened from the Home Screen on the show that was last open: begin at the home screen. Shared links still open their show.
-  const nav0 = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
-  if (standalone && location.hash && !location.hash.includes('@') && decodeURIComponent(location.hash.slice(1)) === store.get('here', '') && !(nav0 && nav0.type === 'reload')) history.replaceState(null, '', location.pathname);
+  // Only a shared link opens a show. iPhones never open links in the Home Screen app, so a show in its address was just saved with the icon.
+  if (standalone && IOS && location.hash) history.replaceState(null, '', location.pathname);
   const [id, at] = decodeURIComponent(location.hash.slice(1)).split('@');
+  if (id) history.replaceState(null, '', location.pathname);   // read once, then cleared, so Back lands on the list
   if (id){
     state.loading = true; state.label = 'Finding your show…'; renderList();
     try {
