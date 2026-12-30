@@ -1,0 +1,5 @@
+{
+  "name": "deadjams",
+  "private": true,
+  "dependencies": { "mpg123-decoder": "^1.0.0" }
+}
