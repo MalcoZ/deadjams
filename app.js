@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.18 */
-const APP_VERSION = '2026.12.30.18';
+/* deadjams app, version 2026.12.30.19 */
+const APP_VERSION = '2026.12.30.19';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -2376,6 +2376,8 @@ function applyTrip(target){
   if (!first && feelA) [feelA, feelB].forEach(t => { gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); gl.clearColor(.50196, .50196, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); });   // a clean hand for each roll
   store.set('trip4', target);
 }
+// The strip behind the clock takes the page's colour: near black while the visuals fill the screen
+function clockStrip(on){ const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = on ? '#030612' : '#0b1620'; }
 async function openTrip(){
   if (trip.open) return;
   if (!gl && !glInit()){ toast('Trip out needs WebGL. Turn on hardware acceleration in your browser settings.'); return; }
@@ -2386,7 +2388,7 @@ async function openTrip(){
     // iPhone (and Home Screen apps): start a fresh player wired to the visuals, picking up where the song is
     if (ctx) ctx.resume();
   }
-  document.body.classList.add('trip-open');
+  document.body.classList.add('trip-open'); clockStrip(true);
   history.pushState({ tr: 'trip' }, ''); nav.trip = true;
   tripResize();
   if (store.get('photos', true) && !trip.img) nextPhoto();
@@ -2408,7 +2410,7 @@ function closeTrip(){
   if (state.queue){ if (IOS && audio.routed) setTimeout(() => { if (!trip.open) ensureGraph(); }, 90); else ensureGraph(); }
   const el = $('#trip'); el.classList.add('closing');
   setTimeout(() => { if (!trip.open){ el.hidden = true; el.classList.remove('closing'); } }, 320);
-  document.body.classList.remove('trip-open');
+  document.body.classList.remove('trip-open'); clockStrip(false);
   trip.wake?.release?.(); trip.wake = null;
 }
 function requestCloseTrip(){ closeTrip(); if (nav.trip){ nav.trip = false; nav.skipPop = true; history.back(); } }
