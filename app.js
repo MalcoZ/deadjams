@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.38 */
-const APP_VERSION = '2026.12.30.38';
+/* deadjams app, version 2026.12.30.39 */
+const APP_VERSION = '2026.12.30.39';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1196,12 +1196,12 @@ function hueRGB(L, C, H){   // to 0-255 red, green, blue, easing off the strengt
 }
 // Color slider: plum, purple, blue, teal, green, and nothing warmer. [place on the slider, hue, strength]
 const HUES = [[0, 345, .072], [.1, 318, .088], [.22, 300, .108], [.33, 284, .112], [.43, 270, .104], [.52, 262, .092], [.6, 246, .068], [.68, 236, .066], [.77, 215, .055], [.85, 195, .047], [.93, 168, .058], [1, 149, .067]];
-const PALETTE = 4;   // goes up when the colors change, so saved picks can be matched to the new ones
-// p is the place on the color slider; s is the shade, from 0 (nearly black) to 1 (bright and rich)
+const PALETTE = 5;   // goes up when the colors change, so saved picks can be matched to the new ones
+// p is the place on the color slider; s is the shade, from 0 (all but black) to 1 (deep and rich)
 function hueAt(p, s){
   let k = HUES.findIndex(x => x[0] >= p); if (k < 1) k = 1;
   const m = HUES[k - 1], n = HUES[k], f = Math.min(1, Math.max(0, (p - m[0]) / (n[0] - m[0]))), mix = q => m[q] + (n[q] - m[q]) * f;
-  return [.15 + .21 * s, mix(2) * (.5 + .9 * s), mix(1)];
+  return [.095 + .205 * s, mix(2) * (.35 + .85 * s), mix(1)];
 }
 const hueHex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
 function hueNear(css){   // the spot on the two sliders closest to a color
@@ -1230,14 +1230,14 @@ function applyTint(at){   // null goes back to the original
   if (tint) for (const k in tint.v) r.setProperty(k, tint.v[k]);
   clockStrip(false); artCache.clear(); hueUI();
 }
-const hueShow = p => { const [, C, H] = hueAt(p, 1); return hueHex(hueRGB(.45, C * 1.5, H)); };   // brighter than the page, so the hue is easy to recognise
+const hueShow = p => { const [, C, H] = hueAt(p, 1); return hueHex(hueRGB(.45, C * 1.75, H)); };   // brighter than the page, so the hue is easy to recognise
 function hueUI(){
   const [p, s] = tint ? [tint.p, tint.s] : HUE0, a = $('#setHue'), b = $('#setShade'), at = k => hueHex(hueRGB(...hueAt(p, k)));
   $('#hueReset').hidden = !tint; a.value = Math.round(p * 1000); b.value = Math.round(s * 100);
   a.style.setProperty('--spot', hueShow(p)); b.style.setProperty('--spot', at(s));
   b.style.setProperty('--track', `linear-gradient(90deg,${[0, .25, .5, .75, 1].map(at)})`);
 }
-if (tint && tint.pal !== PALETTE){ applyTint(tint.pal === 3 ? [tint.p, tint.s] : /^#[0-9a-f]{6}$/.test(tint.bg) ? hueNear(tint.bg) : null); store.set('tint', tint); }   // picked on an earlier slider
+if (tint && tint.pal !== PALETTE){ applyTint(/^#[0-9a-f]{6}$/.test(tint.bg) ? hueNear(tint.bg) : null); store.set('tint', tint); }   // picked on an earlier slider
 { let wait = 0; const now = () => applyTint([$('#setHue').value / 1000, $('#setShade').value / 100]);
   $('#setHue').style.setProperty('--track', `linear-gradient(90deg,${Array.from({ length: 41 }, (_, i) => hueShow(i / 40))})`);
   ['#setHue', '#setShade'].forEach(id => {
