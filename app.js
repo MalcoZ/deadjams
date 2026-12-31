@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.32 */
-const APP_VERSION = '2026.12.30.32';
+/* deadjams app, version 2026.12.30.33 */
+const APP_VERSION = '2026.12.30.33';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1194,29 +1194,36 @@ function hueRGB(L, C, H){   // to 0-255 red, green, blue, easing off the strengt
     if (C <= 0 || rgb.every(v => v > -.0005 && v < 1.0005)) return rgb.map(v => { v = Math.min(1, Math.max(0, v)); return Math.round(255 * (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055)); });
   }
 }
-function makeTint(h){
-  const t = (L, C, d = 0) => hueRGB(L, C, h + d).join(','), x = (L, C, d = 0) => '#' + hueRGB(L, C, h + d).map(v => v.toString(16).padStart(2, '0')).join('');
-  const bg = x(.215, .068), ink = x(.975, .012), c1 = x(.95, .045), c2 = x(.83, .15), c3 = x(.72, .19, 24), muted = x(.76, .055);
-  return { h, bg, v: { '--bg': bg, '--bg3': t(.215, .068), '--surface-solid': x(.275, .085), '--ink': ink, '--muted': muted, '--accent': c2, '--accent-ink': bg,
-      '--c1': c1, '--c2': c2, '--c3': c3, '--c4': c3, '--t-hi': t(.84, .12), '--t-mid': t(.64, .2), '--t-lo': t(.48, .12), '--t-deep': t(.27, .08), '--t-ink': t(.42, .08),
-      '--g1': x(.27, .095), '--g2': x(.14, .045), '--wm1': c1, '--wm2': c1, '--wm3': c2, '--wm4': c3, '--wm5': c3 },
-    art: { a: x(.52, .17), b: x(.27, .095), c: x(.14, .045), ring: t(.84, .12), ink, soft: muted, name: c2 } };
+// h is the hue; s is the shade, from 0 (nearly black) to 1 (bright and rich)
+const SHADE = .4, HUE = 243, bgL = s => .13 + .21 * s, bgC = s => .03 + .095 * s;
+const hueHex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+function makeTint(h, s = SHADE){
+  const t = (L, C, d = 0) => hueRGB(L, C, h + d).join(','), x = (L, C, d = 0) => hueHex(hueRGB(L, C, h + d)), L = bgL(s), C = bgC(s);
+  const bg = x(L, C), ink = x(.975, .012), c1 = x(.95, .045), c2 = x(.83, .15), c3 = x(.72, .19, 24), muted = x(.73 + .1 * s, .055);
+  return { h, s, bg, v: { '--bg': bg, '--bg3': t(L, C), '--surface-solid': x(L + .06, C + .017), '--ink': ink, '--muted': muted, '--accent': c2, '--accent-ink': x(.2, .06),
+      '--c1': c1, '--c2': c2, '--c3': c3, '--c4': c3, '--t-hi': t(.84, .12), '--t-mid': t(.64, .2), '--t-lo': t(.48, .12), '--t-deep': t(L + .055, C + .012), '--t-ink': t(.42, .08),
+      '--g1': x(L + .055, C + .027), '--g2': x(L * .65, C * .66), '--wm1': c1, '--wm2': c1, '--wm3': c2, '--wm4': c3, '--wm5': c3 },
+    art: { a: x(.44 + .2 * s, .17), b: x(L + .055, C + .027), c: x(L * .65, C * .66), ring: t(.84, .12), ink, soft: muted, name: c2 } };
 }
-function applyTint(h){   // null goes back to the original
+function applyTint(h, s){   // null goes back to the original
   const r = document.documentElement.style;
   if (tint) for (const k in tint.v) r.removeProperty(k);
-  tint = h == null ? null : makeTint(h);
+  tint = h == null ? null : makeTint(h, s);
   if (tint) for (const k in tint.v) r.setProperty(k, tint.v[k]);
   clockStrip(false); artCache.clear(); hueUI();
 }
+const hueVivid = h => hueHex(hueRGB(.62, .26, h));   // the strongest version of a hue, for the slider itself
 function hueUI(){
-  $('#hueReset').hidden = !tint; $('#setHue').value = tint ? tint.h : 243;
-  $('#huePic').src = coverArt({ date: '1977-05-08', venue: 'Barton Hall', coverage: 'Ithaca, NY' });
+  const h = tint ? tint.h : HUE, s = tint ? tint.s ?? SHADE : SHADE, a = $('#setHue'), b = $('#setShade');
+  $('#hueReset').hidden = !tint; a.value = h; b.value = Math.round(s * 100);
+  a.style.setProperty('--spot', hueVivid(h)); b.style.setProperty('--spot', hueHex(hueRGB(bgL(s), bgC(s), h)));
+  b.style.setProperty('--track', `linear-gradient(90deg,${[0, .25, .5, .75, 1].map(k => hueHex(hueRGB(bgL(k), bgC(k), h)))})`);
 }
-{ let wait = 0;
-  $('#setHue').style.setProperty('--rainbow', `linear-gradient(90deg,${Array.from({ length: 25 }, (_, i) => `rgb(${hueRGB(.75, .17, i * 15)})`)})`);
-  $('#setHue').addEventListener('input', e => { const h = +e.target.value; cancelAnimationFrame(wait); wait = requestAnimationFrame(() => applyTint(h)); });
-  $('#setHue').addEventListener('change', e => { cancelAnimationFrame(wait); applyTint(+e.target.value); store.set('tint', tint); updateNowPlaying(); haptic(); });
+{ let wait = 0; const now = () => applyTint(+$('#setHue').value, $('#setShade').value / 100);
+  $('#setHue').style.setProperty('--track', `linear-gradient(90deg,${Array.from({ length: 37 }, (_, i) => hueVivid(i * 10))})`);
+  ['#setHue', '#setShade'].forEach(id => {
+    $(id).addEventListener('input', () => { cancelAnimationFrame(wait); wait = requestAnimationFrame(now); });
+    $(id).addEventListener('change', () => { cancelAnimationFrame(wait); now(); store.set('tint', tint); updateNowPlaying(); haptic(); }); });
   $('#hueReset').onclick = () => { applyTint(null); store.set('tint', null); updateNowPlaying(); haptic(); }; }
 function coverArt(g){
   if (artCache.has(g.date)) return artCache.get(g.date);
