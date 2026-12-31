@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.8 */
+/* deadjams app, version 2026.12.31.9 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1445,7 +1445,7 @@ function renderEqNote(){
     const row = $('#setEq').closest('.set-group'); row.hidden = !eqPhone; if (!eqPhone) return;
     $('#eqNote').textContent = !eqAvailable ? "This browser won't let the page shape archive.org audio, so the equalizer is off. Playback still works."
       : eqRest ? 'The EQ is resting because the sound broke up on this speaker or car. Change anything here to try again.'
-      : 'Flat or Off plays the recording untouched. The EQ rests while AirPlay is connected.';
+      : 'The EQ rests while AirPlay is connected.';
     document.querySelectorAll('.band input, #eqOn, .chip').forEach(x => x.disabled = !eqAvailable);
     return;
   }
