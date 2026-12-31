@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.10 */
+/* deadjams app, version 2026.12.31.11 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -717,9 +717,9 @@ async function restoreSession(){
     state.queue = { id: m.id, tracks: m.tracks, show: r.g, index: i, histFor: keyOf(r.g) };
     audio.preload = 'metadata'; audio.src = m.tracks[i].url;
     if (r.t > 1) audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = r.t; } catch {} }, { once: true });
-    ['#play', '#mplay', '#seek', '#shPlay', '#shSeek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false);
+    ['#play', '#seek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false);
     updateNowPlaying();
-    $('#npSub').textContent = `Paused at ${clock(r.t)}. Press play to pick up where you left off.`;
+    $('#npSub').textContent = `${fmtNum(r.g.date)}, paused at ${clock(r.t)}`;
   } catch {}
 }
 // Light tap feedback: vibration on Android; iPhone gets a tick from a hidden switch control
@@ -776,7 +776,7 @@ const PRESETS = {
 };
 const eq = store.get('eq', { on: true, gains: PRESETS.Flat.slice(), preset: 'Flat' });
 let audio, ctx = null, graph = null, corsMode = true, eqAvailable = true, errCount = 0, dragging = null;
-const SEEKS = [['#seek', '#cur', '#dur'], ['#shSeek', '#shCur', '#shDur']];
+const SEEKS = [['#seek', '#cur', '#dur']];
 let volume = store.get('vol', 0.9), lastVol = volume || 0.9;
 
 function createAudio(cors){
@@ -824,7 +824,7 @@ let pendingSwap = false, pendingUnroute = false;
 function tripIsOpen(){ try { return trip.open; } catch { return false; } }
 // Speakers and TVs: AirPlay in Safari, Cast in Chrome. The sound goes straight to the device, so the EQ and visuals rest meanwhile.
 let castAvail = false;
-function setCastAvail(v){ castAvail = castAvail || v; const b = $('#shCast'); if (b) b.hidden = false; }
+function setCastAvail(v){ castAvail = castAvail || v; }
 function setRemote(on){
   if (!!state.remote === !!on) return;
   state.remote = on; setTimeout(syncTwin, 300);
@@ -873,7 +873,6 @@ function castStop(){
 function castProgress(){
   if (!state.casting || !remotePlayer) return;
   const c = remotePlayer.currentTime, d = remotePlayer.duration || 0, pr = d ? c / d : 0;
-  $('#miniProg').style.width = pr * 100 + '%';
   SEEKS.forEach(([sel, cur, dur]) => { const el = $(sel); $(dur).textContent = clock(d); if (dragging === el) return; $(cur).textContent = clock(c); el.value = pr * 1000; el.style.setProperty('--p', pr * 100 + '%'); });
 }
 if (window.chrome && !IOS && location.protocol === 'https:'){
@@ -1136,7 +1135,7 @@ function loadTrack(i){
     pendingUnroute = false;
     if (audio.routed && !wantRouted()){ const old = audio; audio = backup || createAudio(IOS && corsMode); backup = null; old.pause(); old.removeAttribute('src'); old.load(); eqShut(); }
   }
-  if (state.casting){ castLoad(i, 0); q.buffered = true; updateNowPlaying(); syncTwin(); ['#play', '#mplay', '#seek', '#shPlay', '#shSeek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false); if (state.meta && state.meta.id === q.id && state.tab === 'setlist') renderDetail(); return; }
+  if (state.casting){ castLoad(i, 0); q.buffered = true; updateNowPlaying(); syncTwin(); ['#play', '#seek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false); if (state.meta && state.meta.id === q.id && state.tab === 'setlist') renderDetail(); return; }
   ensureGraph();
   const url = q.tracks[i].url;
   if (!IOS && !state.remote && spare && spare.url === url && (spare.el.crossOrigin === 'anonymous') === wantRouted()){
@@ -1152,7 +1151,7 @@ function loadTrack(i){
   if (q.histFor !== keyOf(q.show)){ q.histFor = keyOf(q.show); addHistory(q); }
   store.set('resume', { g: gmin(q.show), id: q.id, index: i, t: 0 });
   if (i > 0 && q.tracks[i - 1].segue && tripIsOpen()) segueShift();
-  ['#play', '#mplay', '#seek', '#shPlay', '#shSeek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false);
+  ['#play', '#seek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false);
   updateNowPlaying();
   if (state.meta && state.meta.id === q.id && state.tab === 'setlist') renderDetail();
 }
@@ -1198,10 +1197,8 @@ function syncPlay(){
   document.body.classList.toggle('playing', p);
   if (!p) document.querySelectorAll('.trk.playing .n').forEach(n => { if (n.querySelector('.eqbars')) n.textContent = +n.closest('.trk').dataset.i + 1; });
   else if (state.started || state.casting) markPlayingRow();
-  $('#playIcon').innerHTML = $('#mplayIcon').innerHTML = $('#shPlayIcon').innerHTML = p ? PAUSE : PLAY;
-  $('#shPlay').setAttribute('aria-label', p ? 'Pause' : 'Play');
+  $('#playIcon').innerHTML = p ? PAUSE : PLAY;
   $('#play').setAttribute('aria-label', p ? 'Pause' : 'Play');
-  $('#mplay').setAttribute('aria-label', p ? 'Pause' : 'Play');
   document.querySelectorAll('.trk.playing').forEach(b => b.classList.toggle('paused', !p));
   if ('mediaSession' in navigator && !state.closing) navigator.mediaSession.playbackState = p ? 'playing' : 'paused';
   if (p && !$('#eqFull').hidden) drawSpectrum();
@@ -1302,7 +1299,6 @@ function onTime(){
   const d = audio.duration, c = audio.currentTime;
   const total = isFinite(d) && d > 0 ? d : (state.queue ? state.queue.tracks[state.queue.index].len : 0);
   const p = total ? Math.min(1, c / total) : 0;
-  $('#miniProg').style.width = p * 100 + '%';
   SEEKS.forEach(([sel, cur, dur]) => {
     const el = $(sel);
     $(dur).textContent = clock(total);
@@ -1311,18 +1307,19 @@ function onTime(){
     el.value = p * 1000; el.style.setProperty('--p', p * 100 + '%');
   });
 }
+// On the playing show, how far in you are. Anywhere else, which show it is.
+function npSub(){
+  const q = state.queue; if (!q) return;
+  const here = document.body.classList.contains('viewing') && state.current && keyOf(state.current) === keyOf(q.show);
+  $('#npSub').textContent = here && mq.matches ? `Song ${q.index + 1} of ${q.tracks.length}` : fmtNum(q.show.date);
+}
 function updateNowPlaying(){
   const q = state.queue; if (!q) return;
   const t = q.tracks[q.index], g = q.show;
   $('#npTitle').textContent = t.title;
-  $('#npSub').textContent = fmtNum(g.date);
+  npSub(); document.body.classList.remove('idle'); measurePlayer();
   $('#prev').disabled = false;
-  $('#next').disabled = $('#mnext').disabled = $('#shNext').disabled = q.index >= q.tracks.length - 1;
-  $('#shDate').textContent = fmtNum(g.date);
-  $('#shVenue').textContent = [g.venue, g.coverage].filter(Boolean).join(', ');
-  $('#shTrack').textContent = t.title;
-  $('#shPos').textContent = `Track ${q.index + 1} of ${q.tracks.length}`;
-  $('#sheetYear').textContent = g.date.slice(0, 4);
+  $('#next').disabled = q.index >= q.tracks.length - 1;
   syncTrip();
   // phones keep the plain name: Add to Home Screen copies the title
   if (!matchMedia('(pointer: coarse)').matches) document.title = `${t.title} — ${fmtNum(g.date)} | deadjams`;
@@ -1347,10 +1344,8 @@ if ('mediaSession' in navigator){
 /* player controls */
 $('#play').onclick = () => { togglePlay(); haptic(); };
 $('#back15').onclick = () => skip(-15); $('#fwd15').onclick = () => skip(15);
-$('#shBack15').onclick = () => skip(-15); $('#shFwd15').onclick = () => skip(15);
-$('#mplay').onclick = togglePlay;
-$('#next').onclick = next;
-$('#prev').onclick = prev;
+$('#next').onclick = () => { next(); haptic(); };
+$('#prev').onclick = () => { prev(); haptic(); };
 SEEKS.forEach(([sel, cur]) => {
   const el = $(sel);
   el.addEventListener('input', () => {
@@ -1371,24 +1366,21 @@ setVol(volume);
 // the icon people know from their own device: AirPlay on Apple, Cast everywhere else
 if (IOS || window.WebKitPlaybackTargetAvailabilityEvent) document.documentElement.classList.add('airplay');
 $('#castBtn').onclick = openSpeakers;
-$('#shCast').onclick = openSpeakers;
-$('#np').onclick = () => { if (!state.queue) return; if (mq.matches) openSheet(); else goToPlayingShow(); };
+$('#np').onclick = goToPlayingShow;
 function goToPlayingShow(){
   const q = state.queue; if (!q) return;
-  if (state.current === q.show && state.sourceId === q.id && document.body.classList.contains('viewing')) return;
+  if (state.current === q.show && state.sourceId === q.id && document.body.classList.contains('viewing')){
+    const row = $('#detail .trk.playing'); if (row) row.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+    return;
+  }
   openShow(q.show, q.id);
 }
-$('#mnext').onclick = () => { next(); haptic(); };
-(() => { // swipe up on the mini player opens the now-playing screen
-  let y0 = null;
-  $('#player').addEventListener('touchstart', e => { y0 = e.touches[0].clientY; }, { passive: true });
-  $('#player').addEventListener('touchend', e => { if (y0 != null && y0 - e.changedTouches[0].clientY > 40 && state.queue && mq.matches){ openSheet(); haptic(); } y0 = null; }, { passive: true });
-  // swipe sideways on the song title in the now-playing screen to change songs
+(() => { // swipe sideways on the song title to change songs
   let x0 = null, sy = null;
-  const t = $('#shTrack').parentElement;
-  t.addEventListener('touchstart', e => { if (e.target.closest('input, button')) return; x0 = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  const t = $('#np');
+  t.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
   t.addEventListener('touchend', e => {
-    if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - sy; x0 = null;
+    if (x0 == null || !state.queue) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - sy; x0 = null;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5){ dx < 0 ? next() : prev(); haptic(); }
   }, { passive: true });
 })();
@@ -1597,7 +1589,7 @@ $('#top50Btn').onclick = () => openTop50();
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, select, textarea') && e.target.type !== 'range') return;
   if (e.key === ' ' && !e.target.closest('button')){ e.preventDefault(); togglePlay(); }
-  else if (e.key === 'Escape'){ if (!$('#eqFull').hidden) closeEqFull(); else if (!$('#settings').hidden) closeSettings(); else if (trip.open) requestCloseTrip(); else if (!$('#sheet').hidden) closeSheet(); }
+  else if (e.key === 'Escape'){ if (!$('#eqFull').hidden) closeEqFull(); else if (!$('#settings').hidden) closeSettings(); else if (trip.open) requestCloseTrip(); }
   else if (e.target.closest('.dial, input[type=range]')) return;
   else if (e.key === 'ArrowRight' && state.queue && !e.shiftKey) audio.currentTime = Math.min(audio.duration || 0, audio.currentTime + 10);
   else if (e.key === 'ArrowLeft' && state.queue && !e.shiftKey) audio.currentTime = Math.max(0, audio.currentTime - 10);
@@ -1607,7 +1599,7 @@ document.addEventListener('keydown', e => {
 
 /* ---------- phone navigation ---------- */
 const mq = matchMedia('(max-width: 900px)');
-const nav = { show: false, sheet: false, thenShow: false };
+const nav = { show: false };
 let listScroll = 0;
 let backT = 0;
 function hideDetail(plain){
@@ -1617,41 +1609,13 @@ function hideDetail(plain){
   requestAnimationFrame(() => { setY(listScroll); applyShrink(); markDial(); });
 }
 function closeDetail(){ if (nav.show) history.back(); else hideDetail(); }
-function openSheet(){
-  if (!state.queue) return;
-  $('#sheet').hidden = false; document.body.classList.add('sheet-open');
-  history.pushState({ tr: 'sheet' }, ''); nav.sheet = true;
-}
-function hideSheet(){
-  const sh = $('#sheet'); sh.hidden = true; sh.style.transform = '';
-  document.body.classList.remove('sheet-open'); nav.sheet = false;
-  if (nav.thenShow){ nav.thenShow = false; goToPlayingShow(); }
-}
-function closeSheet(){ if (nav.sheet) history.back(); else hideSheet(); }
 window.addEventListener('popstate', e => {
   if (nav.skipPop){ nav.skipPop = false; return; }
   if (nav.eq){ nav.eq = false; hideEqFull(); return; }
   if (nav.settings){ nav.settings = false; hideSettings(); return; }
   if (nav.trip){ nav.trip = false; closeTrip(); return; }
-  if (nav.sheet){ hideSheet(); return; }
   if (document.body.classList.contains('viewing')) hideDetail(e.hasUAVisualTransition); // the phone's own back swipe already slid the page
 });
-$('#sheetClose').onclick = closeSheet;
-$('#shPlay').onclick = togglePlay;
-$('#shNext').onclick = next;
-$('#shPrev').onclick = prev;
-$('#shShow').onclick = () => { nav.thenShow = true; closeSheet(); };
-(() => { // swipe down to close the now-playing screen
-  const sh = $('#sheet'); let y0 = null, dy = 0;
-  sh.addEventListener('touchstart', e => { if (e.target.closest('input')) return; y0 = e.touches[0].clientY; dy = 0; sh.style.transition = 'none'; }, { passive: true });
-  sh.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
-  sh.addEventListener('touchend', () => {
-    if (y0 == null) return; y0 = null; sh.style.transition = 'transform .2s ease';
-    if (dy > 110) closeSheet(); else sh.style.transform = '';
-  });
-})();
-
-
 /* ---------- trip out: the Driftfield engine, driven by the music ---------- */
 const trip = { open: false, raf: 0, last: 0, t: Math.random() * 100, wake: null, ok: false,
   L: { bass: 0, mid: 0, high: 0, energy: 0, long: 0, kick: 0, kickT: 0, note: 0, noteT: 0, lastBeat: -9, lastHit: -9, lastTurn: 0, turnLen: 12 }, P: null, T: null, cur: {}, side: 1, asp: 1, calm: false, quality: 1, paced: 0, frame: 0, z: 0 };
@@ -2816,7 +2780,6 @@ $('#tripX').addEventListener('click', requestCloseTrip);
 $('#tripScrim').addEventListener('click', requestCloseTrip);
 $('#trip').addEventListener('click', e => { if (e.target === e.currentTarget) requestCloseTrip(); });
 $('#tripBtn').onclick = openTrip;
-$('#shTrip').onclick = openTrip;
 let tripSize = { w: 0, h: 0 }, tripResizeT = 0;
 addEventListener('resize', () => {
   if (!trip.open) return;
@@ -2859,6 +2822,8 @@ $('#setScrim').onclick = closeSettings;
 $('#setAuto').onchange = e => store.set('autonext', e.target.checked);
 $('#setPhotos').onchange = e => store.set('photos', e.target.checked);
 $('#setSaver').onchange = e => store.set('saver', e.target.checked);
+$('#setGrad').checked = store.get('grad', false);
+$('#setGrad').onchange = e => { store.set('grad', e.target.checked); document.documentElement.classList.toggle('grad', e.target.checked); haptic(); };
 $('#libBtn').onclick = openLibrary;
 // The equalizer opens full screen, with a bold frequency analyzer behind the controls
 function openEqFull(){
@@ -2873,7 +2838,6 @@ function hideEqFull(){ $('#eqFull').hidden = true; if (IOS && state.queue) ensur
 function closeEqFull(){ hideEqFull(); if (nav.eq){ nav.eq = false; nav.skipPop = true; history.back(); } }
 $('#setEq').onclick = openEqFull;
 $('#eqfClose').onclick = closeEqFull;
-$('#sheetSet').onclick = openSettings;
 // Remote and keyboard media keys, anywhere in the app
 document.addEventListener('keydown', e => {
   const k = e.key, c = e.keyCode;
@@ -3005,8 +2969,7 @@ requestAnimationFrame(barsLoop);
 function goHome(){
   if (trip.open) closeTrip();
   if (!$('#settings').hidden) hideSettings();
-  if (!$('#sheet').hidden) hideSheet();
-  nav.trip = nav.settings = nav.sheet = nav.show = false;
+  nav.trip = nav.settings = nav.show = false;
   state.current = null; state.sourceId = null; state.meta = null;
   document.body.classList.remove('viewing'); window.relayoutWord && window.relayoutWord();
   history.replaceState(null, '', location.pathname);
@@ -3095,6 +3058,7 @@ function measureHeader(){
   applyShrink();
 }
 // keep the last song row clear of the player bar
+new MutationObserver(npSub).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 function measurePlayer(){ document.documentElement.style.setProperty('--pbar', ($('#player').offsetHeight + 18) + 'px'); }
 addEventListener('scroll', applyShrink, { passive: true });
 $('#page').addEventListener('scroll', applyShrink, { passive: true });
@@ -3132,9 +3096,9 @@ toggleFavShow = wrap(toggleFavShow, g => track(isFavShow(keyOf(g)) ? 'unsave_sho
 toggleFavSong = wrap(toggleFavSong, (g, m, i) => track(isFavSong(m.id, i) ? 'unsave_song' : 'save_song', { song: m.tracks[i].title, ...showParams(g) }));
 onAudioError = wrap(onAudioError, () => { const q = state.queue; if (q) track('song_error', { song: q.tracks[q.index].title, recording: q.id }); });
 // buttons wired before the wrapping above still point at the originals, so point them at the tracked versions
-$('#tripBtn').onclick = () => openTrip(); $('#shTrip').onclick = () => openTrip();
+$('#tripBtn').onclick = () => openTrip();
 $('#bDice').removeEventListener('click', rollDiceOriginal); $('#bDice').addEventListener('click', () => rollDice());
-$('#setEq').onclick = () => openEqFull(); $('#castBtn').onclick = () => openSpeakers(); $('#shCast').onclick = () => openSpeakers();
+$('#setEq').onclick = () => openEqFull(); $('#castBtn').onclick = () => openSpeakers();
 $('#otd').onclick = () => loadOnThisDay(); $('#libBtn').onclick = () => openLibrary();
 // taps that aren't functions of their own
 document.addEventListener('click', e => {
@@ -3355,7 +3319,7 @@ async function boot(){
             state.queue = { id: m.id, tracks: m.tracks, show: g, index: i };
             audio.preload = 'metadata'; audio.src = m.tracks[i].url;
             audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = t; } catch {} }, { once: true });
-            ['#play', '#mplay', '#seek', '#shPlay', '#shSeek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false);
+            ['#play', '#seek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false);
             updateNowPlaying(); $('#npSub').textContent = `Shared moment at ${clock(t)}. Press play.`;
           } else restoreSession();
           loadTop50(); return;

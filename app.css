@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.31.10 */
+/* deadjams styles, version 2026.12.31.11 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#fdf5ec; --muted:#90a8b8;
@@ -272,29 +272,6 @@ body.loading .ic.play::after{content:"";position:absolute;inset:4px;border-radiu
 /* Light mode */
 @media (max-width:900px){
 }
-/* Now playing screen (phones) */
-/* now playing keeps its glow. It starts from the flat page colour at the very top, which is what iOS paints behind the clock */
-.sheet{position:fixed;inset:0;z-index:30;background:linear-gradient(var(--bg),var(--bg) env(safe-area-inset-top,0px),rgba(var(--bg3),0) calc(env(safe-area-inset-top,0px) + 70px)),radial-gradient(70% 42% at 12% 16%,rgba(var(--t-mid),.38),transparent 72%),radial-gradient(55% 42% at 98% 62%,rgba(var(--t-mid),.18),transparent 72%),linear-gradient(175deg,var(--g1),var(--g2));display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:contain;
-  padding:env(safe-area-inset-top,0px) 22px calc(26px + env(safe-area-inset-bottom,0px));animation:up .3s cubic-bezier(.2,.8,.2,1)}
-.sheet[hidden]{display:none}
-@keyframes up{from{transform:translateY(100%)}}
-.sheet-bg{position:absolute;left:-3%;top:16%;font-size:46vw;font-weight:800;letter-spacing:-.06em;line-height:.8;color:var(--c1);opacity:.12;pointer-events:none}
-.sheet-top{position:relative;display:flex;align-items:center;justify-content:space-between;padding:8px 0}
-.grab{width:40px;height:5px;border-radius:5px;background:var(--line)}
-.sheet-body{position:relative;flex:1;display:flex;flex-direction:column;justify-content:flex-end;max-width:520px;width:100%;margin:0 auto}
-.sh-date{margin:0;font-size:15px;color:var(--accent);font-weight:650}
-.sh-venue{margin:2px 0 20px;color:var(--muted)}
-.sh-track{margin:0;font-size:clamp(28px,8.5vw,42px);line-height:1.06;letter-spacing:-.03em;font-weight:750;overflow-wrap:anywhere}
-.sh-pos{margin:6px 0 24px;color:var(--muted);font-size:14px}
-.sh-seek{font-size:14px}
-.sh-ctrls{display:flex;justify-content:center;align-items:center;gap:14px;margin:18px 0 26px}
-.sh-ctrls .ic{width:54px;height:54px}
-.sh-ctrls .ic.sk{width:46px;height:46px}
-.sh-ctrls .ic.sk svg{width:26px;height:26px}
-.sh-ctrls .ic svg{width:32px;height:32px}
-.sh-ctrls .ic.play{width:76px;height:76px}
-.sh-ctrls .ic.play svg{width:36px;height:36px}
-.sh-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
 body.trip-open{overflow:hidden}
 body.trip-open .word *{animation-play-state:paused!important}
 #tripX,#bDice .face,#bDice .face svg{transition:color .5s linear,border-color .5s linear,stroke .5s linear}
@@ -444,9 +421,6 @@ body.trip-open .word *{animation-play-state:paused!important}
 
 /* Car mode */
 
-body.sheet-open{overflow:hidden}
-body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))}
-@media (prefers-reduced-motion: reduce){.sheet{animation:none}}
 
 /* Touch devices */
 @media (hover:none){
@@ -462,7 +436,7 @@ body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))
 }
 
 /* Responsive */
-.mplay,.mnext,.mini-prog,.sm{display:none}
+.sm{display:none}
 @media (max-width: 900px){
   :root{--player-h:68px}
   body{-webkit-tap-highlight-color:transparent}
@@ -568,12 +542,9 @@ body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))
   /* mini player */
   .player{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px)) 16px}
   .center{display:none}
-  .mini-prog{display:block;position:absolute;left:0;right:0;top:0;height:3px;background:var(--line)}
-  .mini-prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));}
   .np{padding:6px 0}
   .right{gap:2px}
   .right .vol,.right .volic{display:none}
-  .mplay{display:grid}
   .right .ic{width:44px;height:44px}
   .right #castBtn{width:44px;height:44px;margin-left:2px}
   .right .setbtn{width:44px;height:44px;padding:0;justify-content:center;border-radius:50%;margin-left:4px}
@@ -592,9 +563,9 @@ body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))
    A brighter line starts a section; a faint one splits its rows. */
 :root{--rule:rgba(var(--t-hi),.42);--hair:rgba(var(--t-hi),.17)}
 .pane{background:none;border:0;border-radius:0;backdrop-filter:none;-webkit-backdrop-filter:none}
-.top .btn,.layout .btn,.player .setbtn,.sheet .btn{border:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:8px;padding-left:0;padding-right:0;color:var(--ink)}
+.top .btn,.layout .btn,.player .setbtn{border:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:8px;padding-left:0;padding-right:0;color:var(--ink)}
 .layout .btn.primary{color:var(--accent)}
-.top .btn:hover,.layout .btn:hover,.player .setbtn:hover,.sheet .btn:hover{background:none;filter:none}
+.top .btn:hover,.layout .btn:hover,.player .setbtn:hover{background:none;filter:none}
 .top .btn[aria-current]{color:var(--accent)}
 .tools{gap:24px}
 .search input{border:0;border-bottom:1px solid var(--rule);border-radius:0;background:none}
@@ -612,7 +583,7 @@ body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))
 .show[aria-current="true"]{background:none}
 .show[aria-current="true"] .s-date b,.show[aria-current="true"] .s-venue{color:var(--accent)}
 .review:last-of-type{border-bottom:0}
-@media (hover:hover){.top .btn:hover,.layout .btn:hover,.player .setbtn:hover,.sheet .btn:hover,.ic:not(.play):hover{color:var(--accent)}.show:hover .s-venue,.trk:hover .t,.fsong:hover b{color:var(--accent)}}
+@media (hover:hover){.top .btn:hover,.layout .btn:hover,.player .setbtn:hover,.ic:not(.play):hover{color:var(--accent)}.show:hover .s-venue,.trk:hover .t,.fsong:hover b{color:var(--accent)}}
 .s-date b{font-size:17px;line-height:1.25;letter-spacing:-.02em}
 .s-date small{display:block;font-size:14px;margin-top:2px}
 .s-date .slot{font-size:12px}
@@ -661,7 +632,7 @@ body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))
 .ic:not(.play){border:0;background:none}
 .ic:not(.play):hover{background:none}
 .player{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;border-top:1px solid var(--rule)}
-.player .tripbtn,.sheet .tripbtn{border:0;background:none;color:var(--accent);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+.player .tripbtn{border:0;background:none;color:var(--accent);backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
 .set-row{border:0;border-bottom:1px solid var(--hair);border-radius:0;background:none;padding:14px 0;margin:0}
 .set-x{border:0;background:none;margin-right:-12px}
 @media (min-width:901px){
@@ -697,7 +668,6 @@ body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))
   .sotd-m .sotd{border-radius:0;background:none;padding:6px 0 10px}
   .sotd-m .sotd h3{font-size:20px}
   .player{border-top:0;padding-left:20px}
-  .mini-prog{height:2px;background:var(--hair)}
   .right .tripbtn{margin:0 4px 0 6px}
   .right #castBtn,.right .setbtn{margin-left:0}
 }
@@ -783,3 +753,62 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
 .eqf-host.off .fader b{background:rgba(255,255,255,.62)}
 .eqfull .eq-note{margin:0;color:var(--ink);opacity:.86}
 @media (prefers-reduced-transparency:reduce){.eqfull canvas{opacity:.3}}
+/* ---------- Phone: one player for every screen, with the set list above it ---------- */
+@media (max-width:900px){
+  .player{display:grid;grid-template-columns:1fr auto 1fr;column-gap:0;row-gap:8px;align-items:center;padding:13px 20px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--rule)}
+  .player .center,.player .right{display:contents}
+  .np{grid-area:1/1/2/4;display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:2px 0;touch-action:pan-y}
+  .np b{min-width:0;font-size:18px;font-weight:700;letter-spacing:-.01em}
+  .np small{flex:none;font-variant-numeric:tabular-nums}
+  .player .seek{grid-area:2/1/3/4;gap:12px}
+  .player .seek span{width:auto;min-width:36px}
+  .player .ctrls{grid-area:3/2/4/3;gap:8px}
+  .player .ctrls .sk{display:none}
+  .player .ctrls .ic{width:48px;height:48px}
+  .player .ctrls .ic svg{width:30px;height:30px}
+  .player .ctrls .ic.play{width:56px;height:56px}
+  .player .ctrls .ic.play svg{width:28px;height:28px}
+  .right .tripbtn{grid-area:3/1/4/2;justify-self:start;height:44px;margin:0;padding:0;font-size:16px}
+  .right #castBtn{grid-area:3/3/4/4;justify-self:end;margin:0 42px 0 0}
+  .right .setbtn{grid-area:3/3/4/4;justify-self:end;margin:0 -11px 0 0}
+  .right .ic svg,.right .setbtn svg{width:23px;height:23px}
+  /* nothing playing yet: a single line */
+  .idle .player{grid-template-columns:minmax(0,1fr) auto 98px;column-gap:14px}
+  .idle .player .seek,.idle .player .ctrls{display:none}
+  .idle .np{grid-area:1/1/2/2;display:block}
+  .idle .np b{font-size:16px}
+  .idle .right .tripbtn{grid-area:1/2/2/3}
+  .idle .right #castBtn,.idle .right .setbtn{grid-area:1/3/2/4}
+  .toast{bottom:var(--pbar,calc(var(--player-h) + 18px))}
+}
+@media (max-width:359px){
+  body:not(.idle) .player{padding-left:16px;padding-right:16px}
+  .player .ctrls{gap:0}
+  .player .ctrls .ic{width:42px}
+  .player .ctrls .ic.play{width:50px;height:50px}
+}
+/* a phone on its side: title, buttons and icons share one line */
+@media (max-width:900px) and (max-height:480px){
+  body:not(.idle) .player{row-gap:0;padding-top:4px}
+  body:not(.idle) .player .seek{grid-area:1/1/2/4}
+  body:not(.idle) .np{grid-area:2/1/3/2;display:block}
+  body:not(.idle) .player .ctrls{grid-area:2/2/3/3}
+  body:not(.idle) .right .tripbtn{grid-area:2/3/3/4;justify-self:end;margin-right:96px}
+  body:not(.idle) .right #castBtn,body:not(.idle) .right .setbtn{grid-area:2/3/3/4}
+}
+/* ---------- Gradient (Settings): a soft glow in whichever color is chosen. Still, so it costs nothing while music plays ---------- */
+.bgfx{display:none}
+.grad{--foot:var(--bg);--foot:color-mix(in srgb,var(--g2) 60%,var(--bg));
+  --glow:radial-gradient(85% 46% at 6% 4%,rgba(var(--t-mid),.18),transparent 72%),radial-gradient(70% 40% at 100% 16%,rgba(var(--t-mid),.09),transparent 72%),linear-gradient(175deg,var(--g1),var(--bg) 42%,var(--foot) 74%)}
+.grad .bgfx{display:block;position:fixed;z-index:-1;left:0;right:0;top:0;height:100vh;height:100lvh;pointer-events:none;background:var(--glow)}
+/* the header and the top of Settings show the same stretch of the glow as the page behind them, so there's no edge */
+.grad .hdr-bg,.grad .settings,.grad .set-head{background-image:var(--glow);background-size:100vw 100vh;background-size:100vw 100lvh;background-repeat:no-repeat;background-position:0 0}
+.grad .player{background:var(--foot)}
+@media (max-width:900px){
+  .grad .set-panel{background:none;padding-top:0}
+  .grad .set-head{top:0;margin:0 -20px;padding:22px 20px 10px;background-position:0 calc(-1 * env(safe-area-inset-top,0px))}
+  /* On the Home Screen, iOS paints the strip behind the clock one flat color, so the glow starts from it */
+  .grad.ios-app{--strip:calc(env(safe-area-inset-top,0px) + 44px);--clock:linear-gradient(var(--bg),var(--bg) calc(100% - 38px),rgba(var(--bg3),.72) calc(100% - 24px),rgba(var(--bg3),.24) calc(100% - 10px),rgba(var(--bg3),0))}
+  .grad.ios-app .hdr-bg,.grad.ios-app .settings,.grad.ios-app .set-head{background-image:var(--clock),var(--glow);background-size:100vw var(--strip),100vw 100lvh,100vw 100lvh,100vw 100lvh}
+}
+@media (min-width:901px){.grad .settings,.grad .set-head{background-image:none}}
