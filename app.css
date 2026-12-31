@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.25 */
+/* deadjams styles, version 2026.12.30.26 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -784,4 +784,5 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
   .dial{padding:0 0 2px}
   .dial-track{height:70px}
   .finger{top:22px}
+  body:not(.searching) .tools{max-height:calc((1 - var(--shrink,0)) * 44px);opacity:calc(1 - var(--shrink,0) * 1.9)}   /* starts folding with the first bit of scroll */
 }

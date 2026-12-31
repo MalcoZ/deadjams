@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.25 */
-const APP_VERSION = '2026.12.30.25';
+/* deadjams app, version 2026.12.30.26 */
+const APP_VERSION = '2026.12.30.26';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -2407,9 +2407,9 @@ function tripLoop(now){
   // photos drift in, linger, and drift out again
   let imgAmt = 0;
   if (trip.img && trip.photos){
-    if (!trip.imgNext) trip.imgNext = now / 1000 + rand(8, 14);
+    if (!trip.imgNext) trip.imgNext = now / 1000 + rand(6, 11);
     const e = now / 1000 - trip.imgNext;
-    if (e > 13){ trip.imgNext = now / 1000 + rand(18, 32); nextPhoto(); }   // a different photo next time
+    if (e > 13){ trip.imgNext = now / 1000 + rand(11.5, 21); nextPhoto(); }   // a different photo next time, about every 29 seconds
     else if (e > 0) imgAmt = smooth3(clamp01(Math.min(e, 13 - e) / 3.5)) * .85;
   }
   bindTex(3, trip.img ? trip.img.tex : bloom.tex); P.i('uImg', 3); P.f('uImgAmt', imgAmt); P.f('uImgAsp', trip.img ? trip.img.asp : 1);
@@ -2984,8 +2984,10 @@ if (IOS && !navigator.standalone && !matchMedia('(display-mode: standalone)').ma
 else if (IOS) document.documentElement.classList.add('ios-app');
 
 const topEl = $('.top');
+// On phones the header folds up a touch faster than the page scrolls, so the year below is never covered while the buttons are still there
+let shrinkOver = 70;
 function applyShrink(){
-  const p = Math.min(1, Math.max(0, getY() / (mq.matches ? 90 : 140)));
+  const p = Math.min(1, Math.max(0, getY() / (mq.matches ? shrinkOver : 140)));
   topEl.style.setProperty('--shrink', p.toFixed(3)); topEl.style.setProperty('--under', Math.min(1, Math.max(0, getY() / 30)).toFixed(2));
   topEl.classList.toggle('shrunk', p > .6 || document.body.classList.contains('viewing'));
 }
@@ -2993,8 +2995,9 @@ function measureHeader(){
   if (document.body.classList.contains('searching')) return; // the search box has its own height; measured again when it closes
   const r = document.documentElement.style;
   topEl.classList.add('measuring'); // lifts the show page's fixed small header, which would skew the full size
-  topEl.style.setProperty('--shrink', '0'); r.setProperty('--hdrFull', topEl.offsetHeight + 'px');
-  topEl.style.setProperty('--shrink', '1'); r.setProperty('--hdrMin', topEl.offsetHeight + 'px');
+  topEl.style.setProperty('--shrink', '0'); const full = topEl.offsetHeight; r.setProperty('--hdrFull', full + 'px');
+  topEl.style.setProperty('--shrink', '1'); const min = topEl.offsetHeight; r.setProperty('--hdrMin', min + 'px');
+  if (full - min > 20) shrinkOver = (full - min) * .92;
   topEl.classList.remove('measuring');
   applyShrink();
 }
