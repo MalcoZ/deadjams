@@ -1,10 +1,11 @@
-/* deadjams styles, version 2026.12.30.31 */
+/* deadjams styles, version 2026.12.30.32 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
   --line:rgba(var(--t-hi),.14); --accent:#a9d8f5; --accent-soft:rgba(var(--t-mid),.16); --accent-ink:#0b1620; --teal:#6ee0d2; --gold:#f0c674;
   --c1:#e6f6ff; --c2:#a9d8f5; --c3:#8fb0ff; --c4:#8fb0ff;
   --t-hi:169,216,245; --t-mid:169,216,245; --t-lo:72,99,119; --t-deep:19,36,51; --t-ink:51,71,85;
+  --bg3:11,22,32; --g1:#11202d; --g2:#060c12;
   --hot:linear-gradient(135deg,var(--c1),var(--c2) 60%,var(--c3));
   --shadow:none;
   --font:"Schibsted Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -114,7 +115,7 @@ button{cursor:pointer}
 .yr .ticks i{display:block;width:2px;height:10px;background:var(--line);border-radius:2px}
 .yr .ticks i:nth-child(3){height:18px;background:var(--muted)}
 .yr:hover .lbl{color:var(--ink)}
-.yr[aria-pressed="true"] .lbl{font-size:52px;font-weight:750;color:#eaf1ff;letter-spacing:-.04em;line-height:1;}
+.yr[aria-pressed="true"] .lbl{font-size:52px;font-weight:750;color:var(--ink);letter-spacing:-.04em;line-height:1;}
 .yr[aria-pressed="true"]{width:128px}
 .yr[aria-pressed="true"] .ticks i:nth-child(3){height:30px;background:linear-gradient(var(--c3),var(--c1));width:3px;}
 @media (prefers-reduced-motion: reduce){.dial-track{scroll-behavior:auto}.yr .lbl{transition:none}}
@@ -281,7 +282,7 @@ body.loading .cbig.play::after{inset:18px}
 }
 /* Now playing screen (phones) */
 /* now playing keeps its glow. It starts from the flat page colour at the very top, which is what iOS paints behind the clock */
-.sheet{position:fixed;inset:0;z-index:30;background:linear-gradient(var(--bg),var(--bg) env(safe-area-inset-top,0px),rgba(11,22,32,0) calc(env(safe-area-inset-top,0px) + 70px)),radial-gradient(70% 42% at 12% 16%,rgba(var(--t-mid),.38),transparent 72%),radial-gradient(55% 42% at 98% 62%,rgba(var(--t-mid),.18),transparent 72%),linear-gradient(175deg,#11202d,#060c12);display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:contain;
+.sheet{position:fixed;inset:0;z-index:30;background:linear-gradient(var(--bg),var(--bg) env(safe-area-inset-top,0px),rgba(var(--bg3),0) calc(env(safe-area-inset-top,0px) + 70px)),radial-gradient(70% 42% at 12% 16%,rgba(var(--t-mid),.38),transparent 72%),radial-gradient(55% 42% at 98% 62%,rgba(var(--t-mid),.18),transparent 72%),linear-gradient(175deg,var(--g1),var(--g2));display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:contain;
   padding:env(safe-area-inset-top,0px) 22px calc(26px + env(safe-area-inset-bottom,0px));animation:up .3s cubic-bezier(.2,.8,.2,1)}
 .sheet[hidden]{display:none}
 @keyframes up{from{transform:translateY(100%)}}
@@ -328,7 +329,7 @@ body.trip-open .word *{animation-play-state:paused!important}
 .trip-x svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
 .trip-x:hover{background:rgba(3,6,18,.65)}
 .trip-need{position:absolute;left:50%;top:22px;translate:-50% 0;margin:0;max-width:calc(100% - 140px);text-align:center;font-size:14px;font-weight:600;
-  color:#eaf1ff;background:rgba(3,6,18,.5);border:1px solid rgba(var(--t-hi),.25);padding:8px 14px;border-radius:999px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:none}
+  color:var(--ink);background:rgba(3,6,18,.5);border:1px solid rgba(var(--t-hi),.25);padding:8px 14px;border-radius:999px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:none}
 @media (max-width:900px){.trip-need{top:auto;bottom:112px;max-width:calc(100% - 32px)}}
 @keyframes tfade{from{opacity:0}}
 @keyframes tin{from{opacity:0;transform:scale(.94)}}
@@ -774,3 +775,15 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
   .eqbars{height:22px;gap:3px;vertical-align:-5px}
   .eqbars i{width:4px;border-radius:2px;background:var(--c1)}
 }
+/* ---------- Pick a color ---------- */
+.hue{display:block;-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer;touch-action:pan-y}
+.hue::-webkit-slider-runnable-track{height:18px;border-radius:9px;background:var(--rainbow)}
+.hue::-moz-range-track{height:18px;border-radius:9px;background:var(--rainbow)}
+.hue::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;margin-top:-8px;border-radius:50%;border:3px solid #fff;background:var(--c2);box-shadow:0 2px 8px rgba(0,0,0,.45)}
+.hue::-moz-range-thumb{width:28px;height:28px;border-radius:50%;border:3px solid #fff;background:var(--c2);box-shadow:0 2px 8px rgba(0,0,0,.45)}
+.hue:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:12px}
+.hue-pv{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0 4px;font-size:12.5px;color:var(--muted);text-align:center}
+.hue-pv span{display:block;position:relative;height:104px;margin-bottom:6px;border-radius:12px;overflow:hidden;background:radial-gradient(90% 80% at 8% 10%,rgba(var(--t-mid),.5),transparent 75%),radial-gradient(80% 80% at 100% 85%,rgba(var(--t-mid),.24),transparent 75%),linear-gradient(175deg,var(--g1),var(--g2))}
+.hue-pv b{position:absolute;left:12px;bottom:10px;font-size:22px;font-weight:800;letter-spacing:-.03em;color:var(--ink)}
+.hue-pv i{position:absolute;right:12px;bottom:12px;width:26px;height:26px;border-radius:50%;background:var(--hot)}
+.hue-pv div:last-child img{display:block;width:104px;height:104px;margin:0 auto 6px;border-radius:12px}

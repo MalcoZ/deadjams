@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.31 */
-const APP_VERSION = '2026.12.30.31';
+/* deadjams app, version 2026.12.30.32 */
+const APP_VERSION = '2026.12.30.32';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1182,22 +1182,58 @@ function syncPlay(){
 }
 // Cover art for the lock screen and CarPlay, drawn per show
 const artCache = new Map();
+/* ---------- your color: one slider recolors the whole app ----------
+   Everything is worked out from a hue in OKLCH, where the same numbers look equally bright in every color, so text stays readable. */
+const ART = { a: '#2f5f80', b: '#132433', c: '#060c12', ring: '169,216,245', ink: '#ecf6fc', soft: '#90a8b8', name: '#a9d8f5' };
+let tint = store.get('tint', null); if (tint && !(tint.v && tint.art)) tint = null;
+function hueRGB(L, C, H){   // to 0-255 red, green, blue, easing off the strength until a screen can show it
+  for (;; C -= .004){
+    const a = C * Math.cos(H * Math.PI / 180), b = C * Math.sin(H * Math.PI / 180);
+    const l = (L + .3963377774 * a + .2158037573 * b) ** 3, m = (L - .1055613458 * a - .0638541728 * b) ** 3, n = (L - .0894841775 * a - 1.291485548 * b) ** 3;
+    const rgb = [4.0767416621 * l - 3.3077115913 * m + .2309699292 * n, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * n, -.0041960863 * l - .7034186147 * m + 1.707614701 * n];
+    if (C <= 0 || rgb.every(v => v > -.0005 && v < 1.0005)) return rgb.map(v => { v = Math.min(1, Math.max(0, v)); return Math.round(255 * (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055)); });
+  }
+}
+function makeTint(h){
+  const t = (L, C, d = 0) => hueRGB(L, C, h + d).join(','), x = (L, C, d = 0) => '#' + hueRGB(L, C, h + d).map(v => v.toString(16).padStart(2, '0')).join('');
+  const bg = x(.215, .068), ink = x(.975, .012), c1 = x(.95, .045), c2 = x(.83, .15), c3 = x(.72, .19, 24), muted = x(.76, .055);
+  return { h, bg, v: { '--bg': bg, '--bg3': t(.215, .068), '--surface-solid': x(.275, .085), '--ink': ink, '--muted': muted, '--accent': c2, '--accent-ink': bg,
+      '--c1': c1, '--c2': c2, '--c3': c3, '--c4': c3, '--t-hi': t(.84, .12), '--t-mid': t(.64, .2), '--t-lo': t(.48, .12), '--t-deep': t(.27, .08), '--t-ink': t(.42, .08),
+      '--g1': x(.27, .095), '--g2': x(.14, .045), '--wm1': c1, '--wm2': c1, '--wm3': c2, '--wm4': c3, '--wm5': c3 },
+    art: { a: x(.52, .17), b: x(.27, .095), c: x(.14, .045), ring: t(.84, .12), ink, soft: muted, name: c2 } };
+}
+function applyTint(h){   // null goes back to the original
+  const r = document.documentElement.style;
+  if (tint) for (const k in tint.v) r.removeProperty(k);
+  tint = h == null ? null : makeTint(h);
+  if (tint) for (const k in tint.v) r.setProperty(k, tint.v[k]);
+  clockStrip(false); artCache.clear(); hueUI();
+}
+function hueUI(){
+  $('#hueReset').hidden = !tint; $('#setHue').value = tint ? tint.h : 243;
+  $('#huePic').src = coverArt({ date: '1977-05-08', venue: 'Barton Hall', coverage: 'Ithaca, NY' });
+}
+{ let wait = 0;
+  $('#setHue').style.setProperty('--rainbow', `linear-gradient(90deg,${Array.from({ length: 25 }, (_, i) => `rgb(${hueRGB(.75, .17, i * 15)})`)})`);
+  $('#setHue').addEventListener('input', e => { const h = +e.target.value; cancelAnimationFrame(wait); wait = requestAnimationFrame(() => applyTint(h)); });
+  $('#setHue').addEventListener('change', e => { cancelAnimationFrame(wait); applyTint(+e.target.value); store.set('tint', tint); updateNowPlaying(); haptic(); });
+  $('#hueReset').onclick = () => { applyTint(null); store.set('tint', null); updateNowPlaying(); haptic(); }; }
 function coverArt(g){
   if (artCache.has(g.date)) return artCache.get(g.date);
   const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d');
-  const gr = x.createLinearGradient(0, 0, 512, 512); gr.addColorStop(0, '#2f5f80'); gr.addColorStop(.55, '#132433'); gr.addColorStop(1, '#060c12');
+  const gr = x.createLinearGradient(0, 0, 512, 512); const A = tint ? tint.art : ART; gr.addColorStop(0, A.a); gr.addColorStop(.55, A.b); gr.addColorStop(1, A.c);
   x.fillStyle = gr; x.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 10; i++){ x.strokeStyle = `rgba(169,216,245,${.04 + i * .014})`; x.lineWidth = 2; x.beginPath(); x.arc(420, 96, 30 + i * 34, 0, Math.PI * 2); x.stroke(); }
+  for (let i = 0; i < 10; i++){ x.strokeStyle = `rgba(${A.ring},${.04 + i * .014})`; x.lineWidth = 2; x.beginPath(); x.arc(420, 96, 30 + i * 34, 0, Math.PI * 2); x.stroke(); }
   const p = parts(g.date), label = validDate(g.date) ? `${p.m}.${p.d}.${String(p.y).slice(2)}` : String(p.y);
   let fs = 150; x.font = `850 ${fs}px "Schibsted Grotesk", system-ui, sans-serif`;
   while (x.measureText(label).width > 440 && fs > 60){ fs -= 6; x.font = `850 ${fs}px "Schibsted Grotesk", system-ui, sans-serif`; }
-  x.fillStyle = '#ecf6fc'; x.fillText(label, 36, 320);
-  x.font = '650 30px "Schibsted Grotesk", system-ui, sans-serif'; x.fillStyle = '#e6f6ff';
+  x.fillStyle = A.ink; x.fillText(label, 36, 320);
+  x.font = '650 30px "Schibsted Grotesk", system-ui, sans-serif'; x.fillStyle = A.ink;
   const words = g.venue.split(' '); let line = '', y = 372, lines = 0;
   for (const w of words){ const tl = line ? line + ' ' + w : w; if (x.measureText(tl).width > 440 && line){ x.fillText(line, 36, y); y += 36; line = w; if (++lines === 2) break; } else line = tl; }
   if (lines < 2) x.fillText(line, 36, y);
-  x.font = '500 22px "Schibsted Grotesk", system-ui, sans-serif'; x.fillStyle = '#90a8b8'; x.fillText(g.coverage || '', 36, y + 34);
-  x.font = '900 30px "Unbounded", "Schibsted Grotesk", sans-serif'; x.fillStyle = '#a9d8f5'; x.fillText('deadjams', 36, 478);
+  x.font = '500 22px "Schibsted Grotesk", system-ui, sans-serif'; x.fillStyle = A.soft; x.fillText(g.coverage || '', 36, y + 34);
+  x.font = '900 30px "Unbounded", "Schibsted Grotesk", sans-serif'; x.fillStyle = A.name; x.fillText('deadjams', 36, 478);
   const url = c.toDataURL('image/png'); artCache.set(g.date, url); return url;
 }
 let posT = 0;
@@ -2399,7 +2435,7 @@ function applyTrip(target){
   store.set('trip4', target);
 }
 // The strip behind the clock takes the page's colour: near black while the visuals fill the screen
-function clockStrip(on){ const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = on ? '#030612' : '#0b1620'; }
+function clockStrip(on){ const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = on ? '#030612' : tint ? tint.bg : '#0b1620'; }
 async function openTrip(){
   if (trip.open) return;
   if (!gl && !glInit()){ toast('Trip out needs WebGL. Turn on hardware acceleration in your browser settings.'); return; }
@@ -2734,6 +2770,7 @@ document.addEventListener('touchend', e => {
 /* ---------- settings ---------- */
 // time of day: check every minute, and whenever the app comes back to the front
 function openSettings(){
+  hueUI();
   renderPhotoCredits();
   $('#setAuto').checked = store.get('autonext', true);
   $('#setPhotos').checked = store.get('photos', true);
