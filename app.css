@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.24 */
+/* deadjams styles, version 2026.12.30.25 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -775,3 +775,13 @@ body.sheet-open .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top,0px))
 html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height:calc(env(safe-area-inset-top,0px) + 34px);pointer-events:none;
   background:linear-gradient(#030612,#030612 calc(100% - 30px),rgba(3,6,18,.6) calc(100% - 18px),rgba(3,6,18,0))}
 @media (prefers-reduced-motion:reduce){.trip:not(.closing) .trip-box canvas{animation:none}}
+/* ---------- Phone: bigger logo, years closer to the buttons ---------- */
+@media (max-width:900px){
+  .word{font-size:50px}
+  .brand{height:calc(56px - 26px * var(--shrink,0))}
+  .top .home{transform:scale(calc(1 - .52 * var(--shrink,0)))}   /* same small size as before once scrolled */
+  .top{padding-bottom:calc(4px + 2px * var(--shrink,0))}
+  .dial{padding:0 0 2px}
+  .dial-track{height:70px}
+  .finger{top:22px}
+}

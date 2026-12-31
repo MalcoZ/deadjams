@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.24 */
-const APP_VERSION = '2026.12.30.24';
+/* deadjams app, version 2026.12.30.25 */
+const APP_VERSION = '2026.12.30.25';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -2853,6 +2853,12 @@ function buildStomp(wordHost){
     const d = cx.getImageData(0, oy - Math.round(.18 * fs), 500, 1).data, runs = []; let st = -1;
     for (let x = 0; x < 500; x++){ const on = d[x * 4 + 3] > 128; if (on && st < 0) st = x; if (!on && st >= 0){ runs.push([st, x - 1]); st = -1; } }
     if (runs.length){ const r = runs[runs.length - 1]; m.stem = ((r[0] + r[1]) / 2 - ox) / fs; }
+    // The j's tail tucks under the letter before it, so find where its upper part starts and where the tail begins
+    const img = cx.getImageData(0, 0, 500, 600).data, ink = (x, y) => img[(y * 500 + x) * 4 + 3] > 100;
+    let topL = 500, tail = 600;
+    for (let y = oy - fs; y < oy; y++) for (let x = 0; x < topL; x++) if (ink(x, y)) topL = x;
+    for (let y = oy; y < 600 && tail === 600; y++) for (let x = 0; x < topL - 4; x++) if (ink(x, y)){ tail = y; break; }
+    m.topL = topL < 500 ? (topL - ox) / fs : m.inkL; m.tailY = tail < 600 ? (tail - oy) / fs : 0;
     return m;
   }
   const px = v => v.toFixed(2) + 'px';
@@ -2870,9 +2876,10 @@ function buildStomp(wordHost){
       L.foot.style.clipPath = 'inset(' + px(cutY - ov) + ' ' + px(W - xr) + ' ' + px(-.5 * fs) + ' ' + px(xl) + ')';
       L.fw.style.transformOrigin = px(pivX) + ' ' + px(cutY);
       L.foot.style.transformOrigin = px((xl + xr) / 2) + ' ' + px(groundY);
-      L.body.style.clipPath = 'inset(' + px(-.5 * fs) + ' ' + px(W - xr) + ' ' + px(H - (cutY + ov / 2)) + ' ' + px(xl) + ')';
+      const xt = Math.max(xl, gx + M.topL * fs - .02 * fs), yt = baseline + M.tailY * fs / 2, yb = cutY + ov / 2;   // step in above the tail, clear of the letter before
+      L.body.style.clipPath = 'polygon(' + [[xt, -.5 * fs], [xr, -.5 * fs], [xr, yb], [xl, yb], [xl, yt], [xt, yt]].map(([x, y]) => px(x) + ' ' + px(y)).join(',') + ')';
       L.body.style.transformOrigin = px(pivX) + ' ' + px(cutY);
-      holes += 'M' + xl.toFixed(2) + ' -100H' + xr.toFixed(2) + 'V' + (H + 100).toFixed(2) + 'H' + xl.toFixed(2) + 'Z';
+      holes += 'M' + xt.toFixed(2) + ' -100H' + xr.toFixed(2) + 'V' + (H + 100).toFixed(2) + 'H' + xl.toFixed(2) + 'V' + yt.toFixed(2) + 'H' + xt.toFixed(2) + 'Z';
     });
     base.style.clipPath = layers.length ? 'path(evenodd,"M-200 -200H' + (W + 200).toFixed(2) + 'V' + (H + 200).toFixed(2) + 'H-200Z' + holes + '")' : 'none';
   }
