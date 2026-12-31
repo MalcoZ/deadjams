@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.11 */
+/* deadjams app, version 2026.12.31.12 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -719,7 +719,6 @@ async function restoreSession(){
     if (r.t > 1) audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = r.t; } catch {} }, { once: true });
     ['#play', '#seek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false);
     updateNowPlaying();
-    $('#npSub').textContent = `${fmtNum(r.g.date)}, paused at ${clock(r.t)}`;
   } catch {}
 }
 // Light tap feedback: vibration on Android; iPhone gets a tick from a hidden switch control
@@ -1307,17 +1306,12 @@ function onTime(){
     el.value = p * 1000; el.style.setProperty('--p', p * 100 + '%');
   });
 }
-// On the playing show, how far in you are. Anywhere else, which show it is.
-function npSub(){
-  const q = state.queue; if (!q) return;
-  const here = document.body.classList.contains('viewing') && state.current && keyOf(state.current) === keyOf(q.show);
-  $('#npSub').textContent = here && mq.matches ? `Song ${q.index + 1} of ${q.tracks.length}` : fmtNum(q.show.date);
-}
 function updateNowPlaying(){
   const q = state.queue; if (!q) return;
   const t = q.tracks[q.index], g = q.show;
   $('#npTitle').textContent = t.title;
-  npSub(); document.body.classList.remove('idle'); measurePlayer();
+  $('#npSub').textContent = fmtNum(g.date); $('#np').setAttribute('aria-label', `${t.title}, ${fmtNum(g.date)}. Show the set list`);
+  document.body.classList.remove('idle'); measurePlayer();
   $('#prev').disabled = false;
   $('#next').disabled = q.index >= q.tracks.length - 1;
   syncTrip();
@@ -3058,7 +3052,6 @@ function measureHeader(){
   applyShrink();
 }
 // keep the last song row clear of the player bar
-new MutationObserver(npSub).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 function measurePlayer(){ document.documentElement.style.setProperty('--pbar', ($('#player').offsetHeight + 18) + 'px'); }
 addEventListener('scroll', applyShrink, { passive: true });
 $('#page').addEventListener('scroll', applyShrink, { passive: true });
