@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.16 */
+/* deadjams app, version 2026.12.31.17 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -788,7 +788,7 @@ function createAudio(cors){
   a.addEventListener('play', syncPlay);
   a.addEventListener('pause', syncPlay);
   a.addEventListener('waiting', () => { if (a !== audio) return; setLoading(true); document.querySelectorAll('.trk.playing .n').forEach(n => { if (n.querySelector('.eqbars')) n.textContent = +n.closest('.trk').dataset.i + 1; }); });
-  a.addEventListener('playing', () => { if (a !== audio) return; setLoading(false); errCount = 0; state.started = true; if (/^Paused at/.test($('#npSub').textContent)) updateNowPlaying(); markPlayingRow(); syncPlay(); onTime(); });
+  a.addEventListener('playing', () => { if (a !== audio) return; setLoading(false); errCount = 0; state.started = true; markPlayingRow(); syncPlay(); onTime(); });
   a.addEventListener('pause', () => { if (a !== audio) return; setLoading(false); if (pendingUnroute && !wantRouted() && tapped()) setTimeout(() => { if (audio.paused && audio.routed && !wantRouted()){ pendingUnroute = false; swapAudio(false); } }, 50); });
   a.addEventListener('ended', () => { if (a === audio) onEnded(); });
   a.addEventListener('error', onAudioError);
@@ -1310,8 +1310,9 @@ function onTime(){
 function updateNowPlaying(){
   const q = state.queue; if (!q) return;
   const t = q.tracks[q.index], g = q.show;
-  $('#npTitle').textContent = t.title;
-  $('#npSub').textContent = fmtNum(g.date); $('#np').setAttribute('aria-label', `${t.title}, ${fmtNum(g.date)}. Show the set list`);
+  const nt = $('#npTitle'), nd = $('#npSub'); nt.disabled = nd.disabled = false;
+  nt.textContent = t.title; nt.setAttribute('aria-label', `${t.title}. Go to this song in the set list`);
+  nd.textContent = fmtNum(g.date); nd.setAttribute('aria-label', `${fmtNum(g.date)}. Go to the top of this show`);
   document.body.classList.remove('idle'); measurePlayer();
   $('#prev').disabled = false;
   $('#next').disabled = q.index >= q.tracks.length - 1;
@@ -1361,17 +1362,19 @@ setVol(volume);
 // the icon people know from their own device: AirPlay on Apple, Cast everywhere else
 if (IOS || window.WebKitPlaybackTargetAvailabilityEvent) document.documentElement.classList.add('airplay');
 $('#castBtn').onclick = openSpeakers;
-$('#np').onclick = goToPlayingShow;
-// Back to the show that's playing, gliding to the song itself
-function goToPlayingShow(){
+$('#npTitle').onclick = () => goToPlayingShow();
+$('#npSub').onclick = () => goToPlayingShow(true);
+// Back to the show that's playing, gliding to the song itself, or to the top of the show
+function goToPlayingShow(top){
   const q = state.queue; if (!q) return;
   const toSong = () => { slim.hold = performance.now() + 1100; const row = $('#detail .trk.playing'); if (row) row.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' }); };
   if (state.current === q.show && state.sourceId === q.id && state.meta && document.body.classList.contains('viewing')){
+    if (top){ slim.hold = performance.now() + 1100; setY(0, !reduceMotion); return; }
     if (state.tab !== 'setlist'){ state.tab = 'setlist'; renderDetail(); }
     toSong(); return;
   }
   const opened = openShow(q.show, q.id);
-  if (opened) opened.then(() => setTimeout(() => { if (state.sourceId === q.id && state.tab === 'setlist' && document.body.classList.contains('viewing')) toSong(); }, 180));   // a beat to see where you are first
+  if (opened && !top) opened.then(() => setTimeout(() => { if (state.sourceId === q.id && state.tab === 'setlist' && document.body.classList.contains('viewing')) toSong(); }, 180));   // a beat to see where you are first
 }
 (() => { // swipe sideways on the song title to change songs
   let x0 = null, sy = null;
@@ -3058,13 +3061,13 @@ function measureHeader(){
 }
 // keep the last song row clear of the player bar
 function measurePlayer(){
-  const pl = $('#player'), b = $('#play'), H = pl.offsetHeight;
+  const pl = $('#player'), row = pl.querySelector('.ctrls'), H = pl.offsetHeight;
   document.documentElement.style.setProperty('--pbar', (H + 18) + 'px');
-  // where the play button sits when the player is slim: still in the center, in the middle of the strip
+  // how far the row of buttons rides up as the player slides down, so it stays where it is on screen
   pl.style.setProperty('--full', H + 'px');
-  pl.style.setProperty('--py', (26 - b.offsetTop - b.offsetHeight / 2) + 'px');
+  pl.style.setProperty('--py', (26 - row.offsetTop - row.offsetHeight / 2) + 'px');
 }
-// Phones: scrolling down slims the player to a strip with just the play button; scrolling up, reaching the end, or tapping the strip brings it back
+// Phones: scrolling down slims the player to its row of buttons; scrolling up, reaching the end, or tapping between the buttons brings the title and scrubber back
 const slim = { on: false, y: 0, turn: 0, hold: 0 };
 const slimOK = () => mq.matches && innerHeight > 480 && !document.body.classList.contains('idle');
 function setSlim(on){
@@ -3085,7 +3088,7 @@ function slimScroll(){
 addEventListener('scroll', slimScroll, { passive: true });
 $('#page').addEventListener('scroll', slimScroll, { passive: true });
 { const pl = $('#player'); let y0 = null;
-  pl.addEventListener('click', e => { if (!slim.on || e.target.closest('#play')) return; e.preventDefault(); e.stopPropagation(); setSlim(false); haptic(); }, true);
+  pl.addEventListener('click', e => { if (!slim.on || e.target.closest('button')) return; e.preventDefault(); e.stopPropagation(); setSlim(false); haptic(); }, true);
   pl.addEventListener('touchstart', e => { y0 = slim.on ? e.touches[0].clientY : null; }, { passive: true });
   pl.addEventListener('touchmove', e => { if (y0 != null && y0 - e.touches[0].clientY > 14){ y0 = null; setSlim(false); haptic(); } }, { passive: true }); }
 addEventListener('scroll', applyShrink, { passive: true });
@@ -3348,7 +3351,7 @@ async function boot(){
             audio.preload = 'metadata'; audio.src = m.tracks[i].url;
             audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = t; } catch {} }, { once: true });
             ['#play', '#seek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false);
-            updateNowPlaying(); $('#npSub').textContent = `Shared moment at ${clock(t)}. Press play.`;
+            updateNowPlaying(); toast(`Shared moment at ${clock(t)}. Press play.`);
           } else restoreSession();
           loadTop50(); return;
         }

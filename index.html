@@ -71,7 +71,7 @@ window.DJ_GA_ID = 'G-R6JJM00ZHP';
 try { if (localStorage.getItem('taperoom:grad') === 'true') document.documentElement.classList.add('grad'); } catch (e) {}
 try { var tint = JSON.parse(localStorage.getItem('taperoom:tint')); if (tint && /^#[0-9a-f]{6}$/.test(tint.bg)){ for (var tk in tint.v) document.documentElement.style.setProperty(tk, tint.v[tk]); document.querySelector('meta[name="theme-color"]').content = tint.bg; } } catch (e) {}
 </script>
-<link rel="stylesheet" href="app.css?v=2026.12.31.16">
+<link rel="stylesheet" href="app.css?v=2026.12.31.17">
 </head>
 <body class="idle">
 
@@ -126,10 +126,10 @@ try { var tint = JSON.parse(localStorage.getItem('taperoom:tint')); if (tint && 
 
 <footer class="player" id="player">
   <i class="slim-prog" aria-hidden="true"></i>
-  <button class="np" id="np" title="Show the set list">
-    <b id="npTitle">Nothing playing</b>
-    <small id="npSub">Pick a year, then a show</small>
-  </button>
+  <div class="np" id="np">
+    <button class="np-t" id="npTitle" disabled>Nothing playing</button>
+    <button class="np-d" id="npSub" disabled>Pick a year, then a show</button>
+  </div>
   <div class="center">
     <div class="ctrls">
       <button class="ic sk" id="back15" aria-label="Back 15 seconds" disabled><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16.2" text-anchor="middle" font-size="6.4" font-weight="700" font-family="system-ui,sans-serif">15</text></svg></button>
@@ -201,7 +201,7 @@ try { var tint = JSON.parse(localStorage.getItem('taperoom:tint')); if (tint && 
       <h3>Saved data</h3>
       <button class="set-row" id="setClear"><span>Clear saved shows<small>Lists and set lists kept on this device for faster loading</small></span><b>Clear</b></button>
     </div>
-    <p class="set-credit set-version" id="appVersion">deadjams 2026.12.31.16</p>
+    <p class="set-credit set-version" id="appVersion">deadjams 2026.12.31.17</p>
     <p class="set-credit">Recordings, set lists, ratings, and notes come from the <a class="link" href="https://archive.org/details/GratefulDead" target="_blank" rel="noopener">Internet Archive's Grateful Dead collection</a>.</p>
     <details class="set-credit"><summary>Trip out photo credits</summary><p>Public domain and Creative Commons photos from Wikimedia Commons, tinted and blended into the visuals.</p><ul id="photoCredits"></ul></details>
   </section>
@@ -222,6 +222,6 @@ try { var tint = JSON.parse(localStorage.getItem('taperoom:tint')); if (tint && 
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="app.js?v=2026.12.31.16"></script>
+<script src="app.js?v=2026.12.31.17"></script>
 </body>
 </html>
