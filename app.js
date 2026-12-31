@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.29 */
-const APP_VERSION = '2026.12.30.29';
+/* deadjams app, version 2026.12.30.30 */
+const APP_VERSION = '2026.12.30.30';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
