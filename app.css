@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.31.19 */
+/* deadjams styles, version 2026.12.31.20 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#fdf5ec; --muted:#90a8b8;
@@ -803,7 +803,7 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
   .slim-prog::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));transform:scaleX(var(--done,0));transform-origin:0 50%}
   .slim-prog::after{content:"";position:absolute;left:0;right:0;top:-12px;height:18px}
   .player.slim{--ease:.3s cubic-bezier(.4,0,.2,1);pointer-events:none;touch-action:none}
-  .player.slim .ply-bg{transform:translateY(calc(var(--full,126px) - 59px - max(0px,env(safe-area-inset-bottom,0px) - 12px)));pointer-events:auto;touch-action:none;cursor:pointer}
+  .player.slim .ply-bg{transform:translateY(calc(var(--full,126px) - 63px - max(0px,env(safe-area-inset-bottom,0px) - 12px)));pointer-events:auto;touch-action:none;cursor:pointer}
   .player.slim button{pointer-events:auto}
   .player.slim .slim-prog{opacity:1;pointer-events:auto}
   .player.slim .np,.player.slim .seek{opacity:0;visibility:hidden;transform:translateY(24px);transition:transform var(--ease),opacity .12s ease,visibility 0s .12s}
