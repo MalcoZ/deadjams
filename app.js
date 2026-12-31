@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.28 */
-const APP_VERSION = '2026.12.30.28';
+/* deadjams app, version 2026.12.30.29 */
+const APP_VERSION = '2026.12.30.29';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1998,18 +1998,19 @@ function makeTarget(w, h, type = texType){
   return { tex, fb, w, h };
 }
 // Photos for the visuals, all from Wikimedia Commons under licenses that allow changes. Only ones where you can clearly see people.
-// views: where to look in the photo (across, down, zoom), since a phone shows only about a third of a wide picture at a time.
+// views: where to look in the photo (across, down, zoom, how often), since a phone shows only about a third of a wide picture at a time.
 const PHOTOS = [
   { url: 'photos/band-1970.jpg?v=1', title: 'The Grateful Dead, 1970', artist: 'Herb Greene', license: 'Public domain', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_(1970)_(high_quality).png', views: [[.51, .5, 1], [.22, .55, 1.15], [.8, .5, 1]] },
-  { url: 'photos/warfield-1.jpg?v=1', title: 'The Warfield, 10/9/80, photo 1', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-01.jpg', views: [[.16, .7, 1.2], [.57, .6, 1.1], [.78, .45, 1.15], [.35, .3, 1.5]] },
-  { url: 'photos/warfield-3.jpg?v=1', title: 'The Warfield, 10/9/80, photo 2', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-03.jpg', views: [[.19, .45, 1.15], [.77, .5, 1.15], [.47, .42, 1.2]] },
-  { url: 'photos/newhaven-1980.jpg?v=1', title: 'Jerry Garcia, New Haven, 5/10/80', artist: 'Carl Lender (cropped)', license: 'CC BY 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_-_Jerry_Garcia.jpg', views: [[.5, .5, 1], [.53, .3, 1.4]] },
-  { url: 'photos/kinetic-1969.jpg?v=1', title: 'Kinetic Playground, 7/5/69', artist: 'Lvaughn7', license: 'CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Kinetic_Playground.jpg', views: [[.85, .3, 1.4]] },
+  { url: 'photos/warfield-1.jpg?v=1', title: 'The Warfield, 10/9/80, photo 1', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-01.jpg', views: [[.17, .5, 1, 2], [.17, .72, 1.45, 2], [.57, .6, 1.1], [.78, .45, 1.15], [.35, .3, 1.5, .2]] },
+  { url: 'photos/warfield-3.jpg?v=1', title: 'The Warfield, 10/9/80, photo 2', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-03.jpg', views: [[.19, .45, 1.15], [.77, .5, 1.15], [.47, .42, 1.2, .2]] },
+  { url: 'photos/newhaven-1980.jpg?v=1', title: 'Jerry Garcia, New Haven, 5/10/80', artist: 'Carl Lender (cropped)', license: 'CC BY 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_-_Jerry_Garcia.jpg', views: [[.48, .5, 1, 2], [.52, .25, 1.4, 2]] },
+  { url: 'photos/kinetic-1969.jpg?v=1', title: 'Kinetic Playground, 7/5/69', artist: 'Lvaughn7', license: 'CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Kinetic_Playground.jpg', views: [[.5, .4, 1.1, 2], [.85, .3, 1.4, 2], [.8, .4, 1.1]] },
 ];
 let photoDeck = [], photoLast = null, photoFails = 0;
-// Every view gets a turn, in random order, before any comes back, and never the same photo twice in a row
+// Every view gets a turn, in random order, before any comes back: favorites (2) twice a round, rare ones (.2) about one round in five.
+// The same photo rarely comes up twice in a row.
 function dealPhoto(){
-  if (!photoDeck.length) photoDeck = PHOTOS.flatMap(p => p.views.map(view => ({ p, view, r: Math.random() }))).sort((a, b) => a.r - b.r);
+  if (!photoDeck.length) photoDeck = PHOTOS.flatMap(p => p.views.flatMap(view => { const n = view[3] || 1; return Array.from({ length: n < 1 ? +(Math.random() < n) : n }, () => ({ p, view, r: Math.random() })); })).sort((a, b) => a.r - b.r);
   let i = photoDeck.findIndex(x => x.p !== photoLast); if (i < 0) i = 0;
   const x = photoDeck.splice(i, 1)[0]; photoLast = x.p; return x;
 }
