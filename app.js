@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.13 */
+/* deadjams app, version 2026.12.31.14 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -502,7 +502,7 @@ function openShow(g, sourceId, auto = false){
   document.body.classList.remove('returning'); document.body.classList.add('viewing'); applyShrink(); window.relayoutWord && window.relayoutWord();
   document.querySelectorAll('.show').forEach(b => b.setAttribute('aria-current', b.dataset.date === keyOf(g)));
   if (matchMedia('(max-width: 900px)').matches) setY(0);
-  loadSource(sourceId && g.sources.some(s => s.identifier === sourceId) ? sourceId : g.sources[0].identifier);
+  return loadSource(sourceId && g.sources.some(s => s.identifier === sourceId) ? sourceId : g.sources[0].identifier);
 }
 async function loadSource(id){
   state.sourceId = id; state.meta = null; state.metaError = null;
@@ -1361,13 +1361,16 @@ setVol(volume);
 if (IOS || window.WebKitPlaybackTargetAvailabilityEvent) document.documentElement.classList.add('airplay');
 $('#castBtn').onclick = openSpeakers;
 $('#np').onclick = goToPlayingShow;
+// Back to the show that's playing, gliding to the song itself
 function goToPlayingShow(){
   const q = state.queue; if (!q) return;
-  if (state.current === q.show && state.sourceId === q.id && document.body.classList.contains('viewing')){
-    const row = $('#detail .trk.playing'); if (row) row.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
-    return;
+  const toSong = () => { const row = $('#detail .trk.playing'); if (row) row.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' }); };
+  if (state.current === q.show && state.sourceId === q.id && state.meta && document.body.classList.contains('viewing')){
+    if (state.tab !== 'setlist'){ state.tab = 'setlist'; renderDetail(); }
+    toSong(); return;
   }
-  openShow(q.show, q.id);
+  const opened = openShow(q.show, q.id);
+  if (opened) opened.then(() => setTimeout(() => { if (state.sourceId === q.id && state.tab === 'setlist' && document.body.classList.contains('viewing')) toSong(); }, 180));   // a beat to see where you are first
 }
 (() => { // swipe sideways on the song title to change songs
   let x0 = null, sy = null;

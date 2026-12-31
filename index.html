@@ -71,7 +71,7 @@ window.DJ_GA_ID = 'G-R6JJM00ZHP';
 try { if (localStorage.getItem('taperoom:grad') === 'true') document.documentElement.classList.add('grad'); } catch (e) {}
 try { var tint = JSON.parse(localStorage.getItem('taperoom:tint')); if (tint && /^#[0-9a-f]{6}$/.test(tint.bg)){ for (var tk in tint.v) document.documentElement.style.setProperty(tk, tint.v[tk]); document.querySelector('meta[name="theme-color"]').content = tint.bg; } } catch (e) {}
 </script>
-<link rel="stylesheet" href="app.css?v=2026.12.31.13">
+<link rel="stylesheet" href="app.css?v=2026.12.31.14">
 </head>
 <body class="idle">
 
@@ -200,7 +200,7 @@ try { var tint = JSON.parse(localStorage.getItem('taperoom:tint')); if (tint && 
       <h3>Saved data</h3>
       <button class="set-row" id="setClear"><span>Clear saved shows<small>Lists and set lists kept on this device for faster loading</small></span><b>Clear</b></button>
     </div>
-    <p class="set-credit set-version" id="appVersion">deadjams 2026.12.31.13</p>
+    <p class="set-credit set-version" id="appVersion">deadjams 2026.12.31.14</p>
     <p class="set-credit">Recordings, set lists, ratings, and notes come from the <a class="link" href="https://archive.org/details/GratefulDead" target="_blank" rel="noopener">Internet Archive's Grateful Dead collection</a>.</p>
     <details class="set-credit"><summary>Trip out photo credits</summary><p>Public domain and Creative Commons photos from Wikimedia Commons, tinted and blended into the visuals.</p><ul id="photoCredits"></ul></details>
   </section>
@@ -221,6 +221,6 @@ try { var tint = JSON.parse(localStorage.getItem('taperoom:tint')); if (tint && 
 
 <div class="toast" id="toast" role="status" hidden></div>
 
-<script src="app.js?v=2026.12.31.13"></script>
+<script src="app.js?v=2026.12.31.14"></script>
 </body>
 </html>
