@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.27 */
-const APP_VERSION = '2026.12.30.27';
+/* deadjams app, version 2026.12.30.28 */
+const APP_VERSION = '2026.12.30.28';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1912,8 +1912,9 @@ void main(){vec3 b=vec3(0.);
   gl_FragColor=vec4(b/12.,1.);
 }`;
 const DISPLAY_FS = `uniform sampler2D uFeel;uniform float uFeelOn,uTint,uZoom;uniform vec3 uTouchC;uniform vec4 uTouch[6];uniform float uTouchAmp;
-uniform sampler2D uSim,uBloom,uField,uImg;uniform float uImgAmt,uImgAsp,uGlow,uRipple,uSat,uExpo,uSwell,uKick;uniform vec3 uBack;
-vec2 cover(vec2 uv,float ia){float s=uAspect/ia;vec2 c=uv-.5;if(s>1.)c.y/=s;else c.x*=s;return c+.5;}
+uniform sampler2D uSim,uBloom,uField,uImg;uniform vec3 uImgView;uniform float uImgAmt,uImgAsp,uGlow,uRipple,uSat,uExpo,uSwell,uKick;uniform vec3 uBack;
+// fill the screen with the photo, looking at uImgView: across, up, zoom. Never past the photo's edge.
+vec2 cover(vec2 uv,float ia){float s=uAspect/ia;vec2 c=uv-.5;if(s>1.)c.y/=s;else c.x*=s;vec2 h=(s>1.?vec2(1.,1./s):vec2(s,1.))*.5/uImgView.z;return c/uImgView.z+clamp(uImgView.xy,h,1.-h);}
 // Keep every bright area colorful and none of it glaring: where light piles up, pull it away from white, then roll it off
 uniform float uVivid;
 vec3 grade(vec3 c){
@@ -1945,8 +1946,9 @@ void main(){
     vec2 iw=vec2(fbm3(p*1.1+vec2(t*.02,0.)),fbm3(p*1.1+vec2(4.,-t*.02)))-.5;
     vec3 im=texture2D(uImg,cover(uv+iw*.035,uImgAsp)).rgb;float li=luma(im);
     vec3 tint=mix(im,pal(li*1.2+t*.01)*(.2+1.1*li),.62);
-    float mk=smoothstep(.36,.68,fbm3(p*1.5+iw*1.5+vec2(-t*.013,t*.009)));
-    col=mix(col,1.-(1.-col)*(1.-tint),clamp(mk*uImgAmt*(.4+.75*li),0.,.8));
+    float mk=smoothstep(.3,.6,fbm3(p*1.5+iw*1.5+vec2(-t*.013,t*.009))+.16*exp(-dot(p,p)*5.));
+    col*=1.-.6*mk*uImgAmt;   // hush the colors behind, so faces come through
+    col=mix(col,1.-(1.-col)*(1.-tint),clamp(mk*uImgAmt*(.52+.7*li),0.,.88));
   }
   col+=uBack*(.5+2.4*texture2D(uField,uv).a*texture2D(uField,uv).a+.8*smoothstep(.2,.8,texture2D(uField,uv).b))*(1.-clamp(luma(col)*2.2,0.,1.));
   col=mix(col,uTouchC*(.10+2.3*luma(col)),heat*uTint*.85)+uTouchC*heat*heat*uTint*.05;
@@ -1995,76 +1997,25 @@ function makeTarget(w, h, type = texType){
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   return { tex, fb, w, h };
 }
-// Public-domain band photo (Herb Greene, 1970) from Wikimedia Commons, loaded once for the visuals
-// Photos come from Wikimedia Commons, kept to public domain and Creative Commons licenses that allow changes
-// (no NonCommercial or NoDerivatives), with album covers, posters and logos left out. Ranked, top 20 kept.
-const PHOTO_FALLBACK = [{ url: 'photos/band-1970.jpg?v=1', title: 'The Grateful Dead, 1970',
-  artist: 'Herb Greene', license: 'Public domain', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_(1970)_(high_quality).png' }];
-const CROWD = [
-  { url: 'photos/kinetic-1969.jpg?v=1', title: 'Kinetic Playground, 7/5/69', artist: 'Lvaughn7', license: 'CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Kinetic_Playground.jpg' },
-  { url: 'photos/arrowhead-1978.jpg?v=1', title: 'Arrowhead Stadium, 7/1/78', artist: 'Brian Crawford (cropped)', license: 'CC BY 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_Arrowhead_Stadium_1978-07-01.jpg' },
-  { url: 'photos/warfield-1.jpg?v=1', title: 'The Warfield, 10/9/80, photo 1', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-01.jpg' },
-  { url: 'photos/warfield-2.jpg?v=1', title: 'The Warfield, 10/9/80, photo 2', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-02.jpg' },
-  { url: 'photos/warfield-3.jpg?v=1', title: 'The Warfield, 10/9/80, photo 3', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-03.jpg' },
-  { url: 'photos/newhaven-1980.jpg?v=1', title: 'Jerry Garcia, New Haven, 5/10/80', artist: 'Carl Lender (cropped)', license: 'CC BY 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_-_Jerry_Garcia.jpg' },
-  { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg/960px-Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg',
-    title: 'Red Rocks Amphitheatre, 8/11/87', artist: 'Mark L. Knowles', license: 'CC BY-SA 3.0', page: 'https://commons.wikimedia.org/wiki/File:Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg' },
-  { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/69/Grateful_Dead_-_parking_lot_at_Buckeye_Lake%2C_Ohio%2C_July_29%2C_1994.jpg/960px-Grateful_Dead_-_parking_lot_at_Buckeye_Lake%2C_Ohio%2C_July_29%2C_1994.jpg',
-    title: 'Parking lot at Buckeye Lake, 7/29/94', artist: 'Todd Wickersty', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_-_parking_lot_at_Buckeye_Lake,_Ohio,_July_29,_1994.jpg' },
-  // close-ups cut from inside the panorama, clear of its black borders and the seam down the middle
-  ...[1, 2, 3, 4].map(n => ({ url: `photos/autzen-${n}.jpg?v=1`, title: `Autzen Stadium, 8/22/93, detail ${n}`, artist: 'Dave O (cropped)', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_audience_at_Autzen_Stadium,_Eugene,_Oregon,_August_22,_1993.png' })),
+// Photos for the visuals, all from Wikimedia Commons under licenses that allow changes. Only ones where you can clearly see people.
+// views: where to look in the photo (across, down, zoom), since a phone shows only about a third of a wide picture at a time.
+const PHOTOS = [
+  { url: 'photos/band-1970.jpg?v=1', title: 'The Grateful Dead, 1970', artist: 'Herb Greene', license: 'Public domain', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_(1970)_(high_quality).png', views: [[.51, .5, 1], [.22, .55, 1.15], [.8, .5, 1]] },
+  { url: 'photos/warfield-1.jpg?v=1', title: 'The Warfield, 10/9/80, photo 1', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-01.jpg', views: [[.16, .7, 1.2], [.57, .6, 1.1], [.78, .45, 1.15], [.35, .3, 1.5]] },
+  { url: 'photos/warfield-3.jpg?v=1', title: 'The Warfield, 10/9/80, photo 2', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-03.jpg', views: [[.19, .45, 1.15], [.77, .5, 1.15], [.47, .42, 1.2]] },
+  { url: 'photos/newhaven-1980.jpg?v=1', title: 'Jerry Garcia, New Haven, 5/10/80', artist: 'Carl Lender (cropped)', license: 'CC BY 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_-_Jerry_Garcia.jpg', views: [[.5, .5, 1], [.53, .3, 1.4]] },
+  { url: 'photos/kinetic-1969.jpg?v=1', title: 'Kinetic Playground, 7/5/69', artist: 'Lvaughn7', license: 'CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Kinetic_Playground.jpg', views: [[.85, .3, 1.4]] },
 ];
-const photoSkip = /autzen|grateful[ _]dead[ _]\(1970\)|red[ _]rocks[ _]amphitheater[ _]with[ _]deadheads|buckeye[ _]lake|warfield-0[123]|kinetic[ _]playground|arrowhead[ _]stadium[ _]1978|dead - jerry garcia$/i;   // already listed above
-const stripTags = h => { const d = document.createElement('div'); d.innerHTML = String(h || ''); return (d.textContent || '').replace(/\s+/g, ' ').trim(); };
-async function photoPool(){
-  const saved = LS.get('photos4', 30 * 864e5); if (saved && saved.length) return saved;
-  const queries = ['Grateful Dead', 'Grateful Dead concert', 'Jerry Garcia Grateful Dead', 'Grateful Dead 1970s', 'Grateful Dead live'];
-  const found = new Map();
-  await Promise.all(queries.map(async q => {
-    const u = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=50'
-      + '&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap') + '&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=' + (mq.matches ? 960 : 1280);
-    try {
-      const d = await fetchJSON(u, 15000);
-      for (const pg of Object.values(d.query?.pages || {})){
-        const ii = pg.imageinfo && pg.imageinfo[0]; if (!ii || found.has(pg.title)) continue;
-        const md = ii.extmetadata || {}, lic = (md.LicenseShortName?.value || '').trim();
-        const text = `${pg.title} ${stripTags(md.ImageDescription?.value)} ${stripTags(md.ObjectName?.value)}`;
-        if (!/^image\/(jpeg|png)$/.test(ii.mime)) continue;
-        if (!/public domain|^pd|cc0|cc[ -]by/i.test(lic) || /nc|nd|fair/i.test(lic)) continue;
-        if (!/grateful dead|garcia|weir|lesh|kreutzmann|mickey hart|pigpen|mckernan|mydland|godchaux|constanten|welnick/i.test(text)) continue;
-        if (/cover|album|logo|poster|flyer|ticket|stamp|sticker|shirt|skull|bear|signature|autograph|grave|plaque|mural|graffiti|tattoo|map\b|book|magazine|vinyl|record|\blp\b|\bcd\b|dead ?(&|and) ?company|furthur|ratdog|the dead 20|tribute|bus\b|van\b|car\b|house|building|street|sign\b|trade ad/i.test(text)) continue;
-        if ((ii.width || 0) < 700) continue;
-        let score = 0;
-        if (/concert|live|stage|perform|playing|on stage|show/i.test(text)) score += 3;
-        if (/grateful dead/i.test(text)) score += 2;
-        const yr = (String(md.DateTimeOriginal?.value || '') + ' ' + pg.title).match(/19([6-9]\d)/);
-        if (yr && +yr[1] >= 65 && +yr[1] <= 95) score += 2;
-        if ((ii.width || 0) >= 1400) score += 1;
-        found.set(pg.title, { url: ii.thumburl || ii.url, title: pg.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, ''),
-          artist: stripTags(md.Artist?.value) || 'Unknown photographer', license: lic, page: ii.descriptionurl, score });
-      }
-    } catch {}
-  }));
-  const list = [...found.values()].sort((a, b) => b.score - a.score).slice(0, 20);
-  if (list.length) LS.set('photos4', list);
-  return list;
-}
-let photoList = null, photoDeck = [], photoLast = null, photoFails = 0;
-// Every photo gets a turn, in random order, before any comes back
+let photoDeck = [], photoLast = null, photoFails = 0;
+// Every view gets a turn, in random order, before any comes back, and never the same photo twice in a row
 function dealPhoto(){
-  if (!photoDeck.length){
-    photoDeck = photoList.slice(); for (let i = photoDeck.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [photoDeck[i], photoDeck[j]] = [photoDeck[j], photoDeck[i]]; }
-    if (photoDeck.length > 1 && photoDeck[photoDeck.length - 1] === photoLast) photoDeck.unshift(photoDeck.pop());
-  }
-  return photoLast = photoDeck.pop();
+  if (!photoDeck.length) photoDeck = PHOTOS.flatMap(p => p.views.map(view => ({ p, view, r: Math.random() }))).sort((a, b) => a.r - b.r);
+  let i = photoDeck.findIndex(x => x.p !== photoLast); if (i < 0) i = 0;
+  const x = photoDeck.splice(i, 1)[0]; photoLast = x.p; return x;
 }
-async function nextPhoto(){
+function nextPhoto(){
   if (trip.imgLoading) return; trip.imgLoading = true;
-  if (!photoList){
-    photoList = [...PHOTO_FALLBACK, ...CROWD];   // start right away; the rest join in as soon as they're found
-    photoPool().then(pool => { const more = pool.filter(x => !photoSkip.test(x.title)); photoList.push(...more); photoDeck.push(...more); photoDeck.sort(() => Math.random() - .5); }).catch(() => {});
-  }
-  const ph = dealPhoto(), im = new Image(); im.crossOrigin = 'anonymous';
+  const { p: ph, view } = dealPhoto(), im = new Image(); im.crossOrigin = 'anonymous';
   im.onload = () => {
     try {
       const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -2073,7 +2024,7 @@ async function nextPhoto(){
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       if (trip.img) gl.deleteTexture(trip.img.tex);
-      trip.img = { tex, asp: im.naturalWidth / im.naturalHeight };
+      trip.img = { tex, asp: im.naturalWidth / im.naturalHeight, view };
     } catch {}
     trip.imgLoading = false; photoFails = 0;
   };
@@ -2082,7 +2033,7 @@ async function nextPhoto(){
 }
 function renderPhotoCredits(){
   const el = $('#photoCredits'); if (!el) return;
-  const list = photoList || [...PHOTO_FALLBACK, ...CROWD, ...(LS.get('photos4', 1e13) || []).filter(x => !photoSkip.test(x.title))];
+  const list = PHOTOS;
   el.innerHTML = list.map(p => `<li><a class="link" href="${esc(p.page)}" target="_blank" rel="noopener">${esc(p.title)}</a> by ${esc(p.artist)}, ${esc(p.license)}</li>`).join('');
 }
 function tripResize(){
@@ -2412,12 +2363,13 @@ function tripLoop(now){
   // photos drift in, linger, and drift out again
   let imgAmt = 0;
   if (trip.img && trip.photos){
-    if (!trip.imgNext) trip.imgNext = now / 1000 + rand(6, 11);
+    if (!trip.imgNext) trip.imgNext = now / 1000 + rand(4, 8);
     const e = now / 1000 - trip.imgNext;
-    if (e > 13){ trip.imgNext = now / 1000 + rand(11.5, 21); nextPhoto(); }   // a different photo next time, about every 29 seconds
+    if (e > 13){ trip.imgNext = now / 1000 + rand(6.5, 12.5); nextPhoto(); }   // a different photo next time, about every 22 seconds
     else if (e > 0) imgAmt = smooth3(clamp01(Math.min(e, 13 - e) / 3.5)) * .85;
   }
   bindTex(3, trip.img ? trip.img.tex : bloom.tex); P.i('uImg', 3); P.f('uImgAmt', imgAmt); P.f('uImgAsp', trip.img ? trip.img.asp : 1);
+  { const w = trip.img ? trip.img.view : [.5, .5, 1]; P.v3('uImgView', [w[0], 1 - w[1], w[2]]); }
   bindTex(0, simA.tex); P.i('uSim', 0);
   quad4();
   captureGif(now);
@@ -2843,9 +2795,10 @@ function buildStomp(wordHost){
   for (let i = 0; i < text.length; i++){
     if (text.charAt(i) !== 'j') continue;
     const body = mk('span', 't jbody'); body.textContent = text;
+    const dot = mk('span', 't jbody jdot'); dot.textContent = text;   // the dot hops on its own
     const fw = mk('span', 'fw'), foot = mk('span', 't foot'); foot.textContent = text; fw.appendChild(foot);
-    wordHost.appendChild(body); wordHost.appendChild(fw);
-    const L = { i, body, fw, foot }; layers.push(L); wordLayers.push(L);
+    wordHost.appendChild(body); wordHost.appendChild(dot); wordHost.appendChild(fw);
+    const L = { i, body, dot, fw, foot }; layers.push(L); wordLayers.push(L);
   }
   const cvs = document.createElement('canvas'); cvs.width = 500; cvs.height = 600;
   const cx = cvs.getContext('2d', { willReadFrequently: true });
@@ -2863,6 +2816,10 @@ function buildStomp(wordHost){
     let topL = 500, tail = 600;
     for (let y = oy - fs; y < oy; y++) for (let x = 0; x < topL; x++) if (ink(x, y)) topL = x;
     for (let y = oy; y < 600 && tail === 600; y++) for (let x = 0; x < topL - 4; x++) if (ink(x, y)){ tail = y; break; }
+    // the clear band between the dot and the stem
+    const row = y => { for (let x = 0; x < 500; x++) if (ink(x, y)) return true; return false; };
+    let y = 0; while (y < oy && !row(y)) y++; while (y < oy && row(y)) y++; const g0 = y; while (y < oy && !row(y)) y++;
+    m.gapY = y < oy ? ((g0 + y) / 2 - oy) / fs : -.6;
     m.topL = topL < 500 ? (topL - ox) / fs : m.inkL; m.tailY = tail < 600 ? (tail - oy) / fs : 0;
     return m;
   }
@@ -2882,8 +2839,10 @@ function buildStomp(wordHost){
       L.fw.style.transformOrigin = px(pivX) + ' ' + px(cutY);
       L.foot.style.transformOrigin = px((xl + xr) / 2) + ' ' + px(groundY);
       const xt = Math.max(xl, gx + M.topL * fs - .02 * fs), yt = baseline + M.tailY * fs / 2, yb = cutY + ov / 2;   // step in above the tail, clear of the letter before
-      L.body.style.clipPath = 'polygon(' + [[xt, -.5 * fs], [xr, -.5 * fs], [xr, yb], [xl, yb], [xl, yt], [xt, yt]].map(([x, y]) => px(x) + ' ' + px(y)).join(',') + ')';
-      L.body.style.transformOrigin = px(pivX) + ' ' + px(cutY);
+      const yd = baseline + M.gapY * fs;
+      L.dot.style.clipPath = 'polygon(' + [[xt, -.5 * fs], [xr, -.5 * fs], [xr, yd], [xt, yd]].map(([x, y]) => px(x) + ' ' + px(y)).join(',') + ')';
+      L.body.style.clipPath = 'polygon(' + [[xt, yd], [xr, yd], [xr, yb], [xl, yb], [xl, yt], [xt, yt]].map(([x, y]) => px(x) + ' ' + px(y)).join(',') + ')';
+      L.body.style.transformOrigin = L.dot.style.transformOrigin = px(pivX) + ' ' + px(cutY);
       holes += 'M' + xt.toFixed(2) + ' -100H' + xr.toFixed(2) + 'V' + (H + 100).toFixed(2) + 'H' + xl.toFixed(2) + 'V' + yt.toFixed(2) + 'H' + xt.toFixed(2) + 'Z';
     });
     base.style.clipPath = layers.length ? 'path(evenodd,"M-200 -200H' + (W + 200).toFixed(2) + 'V' + (H + 200).toFixed(2) + 'H-200Z' + holes + '")' : 'none';

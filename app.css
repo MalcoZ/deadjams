@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.27 */
+/* deadjams styles, version 2026.12.30.28 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -37,17 +37,20 @@ html{background:var(--bg)}
 body.playing .word .fw{animation:foot-lift-s var(--beat) infinite}
 body.playing .word .foot{animation:foot-squash-s var(--beat) infinite,jdrift 6.5s ease-in-out infinite alternate}
 body.playing .word .jbody{animation:body-settle-s var(--beat) infinite,jdrift 6.5s ease-in-out infinite alternate}
+body.playing .word .jdot{animation:body-settle-s var(--beat) infinite,dot-hop calc(var(--beat)*2) infinite,jdrift 6.5s ease-in-out infinite alternate}
+/* the dot pops up on one beat and gives a smaller bounce on the next */
+@keyframes dot-hop{0%,50%,100%{translate:0 0;animation-timing-function:ease-out}6%,56%{translate:0 .02em;animation-timing-function:cubic-bezier(.2,.7,.3,1)}23%{translate:0 -.15em;animation-timing-function:cubic-bezier(.6,0,.8,.4)}36%{translate:0 .015em;animation-timing-function:ease-out}73%{translate:0 -.07em;animation-timing-function:cubic-bezier(.6,0,.8,.4)}86%{translate:0 .01em;animation-timing-function:ease-out}}
 @keyframes jdrift{from{background-position:0% 50%}to{background-position:100% 50%}}
 /* the shrunk phone header gets a bigger tap, so it still reads at the smaller size */
 body.playing .top.shrunk .word .fw{animation-name:foot-lift-b}
 @keyframes foot-lift-b{0%{rotate:0deg;animation-timing-function:ease-out}12%{rotate:-3.4deg;animation-timing-function:ease-in-out}42%{rotate:23deg;animation-timing-function:ease-out}56%{rotate:20.5deg;animation-timing-function:ease-in}70%{rotate:0deg;animation-timing-function:ease-out}78%{rotate:-2.8deg;animation-timing-function:ease-out}88%{rotate:.7deg;animation-timing-function:ease-in-out}100%{rotate:0deg}}
 @keyframes foot-lift-s{
   0%{rotate:0.0deg;animation-timing-function:ease-out}
-  12%{rotate:-2.025deg;animation-timing-function:ease-in-out}
-  42%{rotate:13.5deg;animation-timing-function:ease-out}
-  56%{rotate:12.15deg;animation-timing-function:ease-in}
+  12%{rotate:-3deg;animation-timing-function:ease-in-out}
+  42%{rotate:19deg;animation-timing-function:ease-out}
+  56%{rotate:17deg;animation-timing-function:ease-in}
   70%{rotate:0.0deg;animation-timing-function:ease-out}
-  78%{rotate:-1.62deg;animation-timing-function:ease-out}
+  78%{rotate:-2.2deg;animation-timing-function:ease-out}
   88%{rotate:0.405deg;animation-timing-function:ease-in-out}
   100%{rotate:0.0deg;animation-timing-function:linear}
 }
@@ -64,14 +67,14 @@ body.playing .top.shrunk .word .fw{animation-name:foot-lift-b}
 @keyframes body-settle-s{
   0%{scale:1.0 1.0;rotate:0.0deg;animation-timing-function:ease-out}
   12%{scale:1.0 0.985;rotate:0.0deg;animation-timing-function:ease-in-out}
-  42%{scale:1.0 1.0112;rotate:-0.6deg;animation-timing-function:ease-out}
-  56%{scale:1.0 1.009;rotate:-0.525deg;animation-timing-function:ease-in}
-  70%{scale:1.015 0.97;rotate:0.15deg;animation-timing-function:ease-out}
+  42%{scale:1.0 1.0112;rotate:2.2deg;animation-timing-function:ease-out}
+  56%{scale:1.0 1.009;rotate:1.9deg;animation-timing-function:ease-in}
+  70%{scale:1.015 0.97;rotate:-.5deg;animation-timing-function:ease-out}
   78%{scale:1.0 1.0075;rotate:0.0deg;animation-timing-function:ease-out}
   88%{scale:1.0 1.0;rotate:0.0deg;animation-timing-function:ease-in-out}
   100%{scale:1.0 1.0;rotate:0.0deg;animation-timing-function:linear}
 }
-@media (prefers-reduced-motion: reduce){body.playing .word .fw,body.playing .word .foot,body.playing .word .jbody,body.playing .top.shrunk .word .fw{animation:none}}
+@media (prefers-reduced-motion: reduce){body.playing .word .fw,body.playing .word .foot,body.playing .word .jbody,body.playing .word .jdot,body.playing .top.shrunk .word .fw{animation:none}}
 .home{display:inline-block;text-decoration:none;color:inherit;border-radius:10px}
 .wordmark{margin:0;line-height:0}
 .wordmark svg{display:block;height:56px;width:auto;overflow:visible}
@@ -778,8 +781,8 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
 /* ---------- Phone: bigger logo, years closer to the buttons ---------- */
 @media (max-width:900px){
   .word{font-size:50px}
-  .brand{height:calc(56px - 26px * var(--shrink,0))}
-  .top .home{transform:scale(calc(1 - .52 * var(--shrink,0)))}   /* same small size as before once scrolled */
+  .brand{height:calc(56px - 15px * var(--shrink,0))}
+  .top .home{transform:scale(calc(1 - .328 * var(--shrink,0)))}
   .top{padding-bottom:calc(4px + 2px * var(--shrink,0))}
   .dial{padding:0 0 2px}
   .dial-track{height:70px}
