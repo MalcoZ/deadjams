@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.36 */
+/* deadjams styles, version 2026.12.30.37 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -789,3 +789,4 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
   .set-scrim{display:none}
   .set-panel{width:100%;max-width:none;height:100%;max-height:none;border-radius:0;padding:8px 20px calc(28px + env(safe-area-inset-bottom,0px))}
 }
+.set-group .hue-h{margin:12px 0 0}
