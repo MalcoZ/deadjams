@@ -1,7 +1,7 @@
 // deadjams service worker: keeps the app itself available offline and opening instantly.
-// Music, set lists, and photos always come straight from the network (never cached here).
-const CACHE = 'deadjams-2026.12.30.23';
-const SHELL = ['./', './index.html', './app.css?v=2026.12.30.23', './app.js?v=2026.12.30.23', './manifest.webmanifest', './icon-192.png?v=2', './apple-touch-icon.png?v=2'];
+// Music and set lists always come straight from the network (never cached here). Photos in photos/ are saved after first use.
+const CACHE = 'deadjams-2026.12.30.24';
+const SHELL = ['./', './index.html', './app.css?v=2026.12.30.24', './app.js?v=2026.12.30.24', './manifest.webmanifest', './icon-192.png?v=2', './apple-touch-icon.png?v=2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

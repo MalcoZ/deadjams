@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.23 */
-const APP_VERSION = '2026.12.30.23';
+/* deadjams app, version 2026.12.30.24 */
+const APP_VERSION = '2026.12.30.24';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1996,17 +1996,23 @@ function makeTarget(w, h, type = texType){
 // Public-domain band photo (Herb Greene, 1970) from Wikimedia Commons, loaded once for the visuals
 // Photos come from Wikimedia Commons, kept to public domain and Creative Commons licenses that allow changes
 // (no NonCommercial or NoDerivatives), with album covers, posters and logos left out. Ranked, top 20 kept.
-const PHOTO_FALLBACK = [{ url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Grateful_Dead_(1970).png?width=1280', title: 'The Grateful Dead, 1970',
-  artist: 'Herb Greene', license: 'Public domain', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_(1970).png' }];
+const PHOTO_FALLBACK = [{ url: 'photos/band-1970.jpg?v=1', title: 'The Grateful Dead, 1970',
+  artist: 'Herb Greene', license: 'Public domain', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_(1970)_(high_quality).png' }];
 const CROWD = [
+  { url: 'photos/kinetic-1969.jpg?v=1', title: 'Kinetic Playground, 7/5/69', artist: 'Lvaughn7', license: 'CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Kinetic_Playground.jpg' },
+  { url: 'photos/arrowhead-1978.jpg?v=1', title: 'Arrowhead Stadium, 7/1/78', artist: 'Brian Crawford (cropped)', license: 'CC BY 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_Arrowhead_Stadium_1978-07-01.jpg' },
+  { url: 'photos/warfield-1.jpg?v=1', title: 'The Warfield, 10/9/80, photo 1', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-01.jpg' },
+  { url: 'photos/warfield-2.jpg?v=1', title: 'The Warfield, 10/9/80, photo 2', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-02.jpg' },
+  { url: 'photos/warfield-3.jpg?v=1', title: 'The Warfield, 10/9/80, photo 3', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-03.jpg' },
+  { url: 'photos/newhaven-1980.jpg?v=1', title: 'Jerry Garcia, New Haven, 5/10/80', artist: 'Carl Lender (cropped)', license: 'CC BY 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_-_Jerry_Garcia.jpg' },
   { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg/960px-Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg',
     title: 'Red Rocks Amphitheatre, 8/11/87', artist: 'Mark L. Knowles', license: 'CC BY-SA 3.0', page: 'https://commons.wikimedia.org/wiki/File:Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg' },
   { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/69/Grateful_Dead_-_parking_lot_at_Buckeye_Lake%2C_Ohio%2C_July_29%2C_1994.jpg/960px-Grateful_Dead_-_parking_lot_at_Buckeye_Lake%2C_Ohio%2C_July_29%2C_1994.jpg',
     title: 'Parking lot at Buckeye Lake, 7/29/94', artist: 'Todd Wickersty', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_-_parking_lot_at_Buckeye_Lake,_Ohio,_July_29,_1994.jpg' },
   // close-ups cut from inside the panorama, clear of its black borders and the seam down the middle
-  ...[1, 2, 3, 4].map(n => ({ url: `photos/autzen-${n}.jpg`, title: `Autzen Stadium, 8/22/93, detail ${n}`, artist: 'Dave O (cropped)', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_audience_at_Autzen_Stadium,_Eugene,_Oregon,_August_22,_1993.png' })),
+  ...[1, 2, 3, 4].map(n => ({ url: `photos/autzen-${n}.jpg?v=1`, title: `Autzen Stadium, 8/22/93, detail ${n}`, artist: 'Dave O (cropped)', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_audience_at_Autzen_Stadium,_Eugene,_Oregon,_August_22,_1993.png' })),
 ];
-const photoSkip = /autzen|grateful[ _]dead[ _]\(1970\)|red[ _]rocks[ _]amphitheater[ _]with[ _]deadheads|buckeye[ _]lake/i;   // already listed above
+const photoSkip = /autzen|grateful[ _]dead[ _]\(1970\)|red[ _]rocks[ _]amphitheater[ _]with[ _]deadheads|buckeye[ _]lake|warfield-0[123]|kinetic[ _]playground|arrowhead[ _]stadium[ _]1978|dead - jerry garcia$/i;   // already listed above
 const stripTags = h => { const d = document.createElement('div'); d.innerHTML = String(h || ''); return (d.textContent || '').replace(/\s+/g, ' ').trim(); };
 async function photoPool(){
   const saved = LS.get('photos4', 30 * 864e5); if (saved && saved.length) return saved;
@@ -2053,14 +2059,8 @@ function dealPhoto(){
 async function nextPhoto(){
   if (trip.imgLoading) return; trip.imgLoading = true;
   if (!photoList){
-    const def = { ...PHOTO_FALLBACK[0] };
-    photoList = [def, ...CROWD];   // start right away; the rest join in as soon as they're found
+    photoList = [...PHOTO_FALLBACK, ...CROWD];   // start right away; the rest join in as soon as they're found
     photoPool().then(pool => { const more = pool.filter(x => !photoSkip.test(x.title)); photoList.push(...more); photoDeck.push(...more); photoDeck.sort(() => Math.random() - .5); }).catch(() => {});
-    try {
-      const d = await fetchJSON('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&titles=' + encodeURIComponent('File:Grateful_Dead_(1970).png') + '&prop=imageinfo&iiprop=url&iiurlwidth=' + (mq.matches ? 960 : 1280), 6000);
-      const ii = Object.values(d.query?.pages || {})[0]?.imageinfo?.[0];
-      if (ii) def.url = ii.thumburl || ii.url;   // direct image link, which loads reliably into the visuals
-    } catch {}
   }
   const ph = dealPhoto(), im = new Image(); im.crossOrigin = 'anonymous';
   im.onload = () => {
