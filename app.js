@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.7 */
+/* deadjams app, version 2026.12.31.8 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -809,16 +809,16 @@ const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform ==
 const eqActive = () => eq.on && eq.gains.some(g => Math.abs(g) > .01);
 /* iPhone EQ. Shaped sound has to run through the page. From iOS 17.5 that keeps playing with the screen locked, if the page asks
    for a "playback" audio session. It still can't be trusted on every car and speaker, so:
-   - it's only in the path while the EQ is shaping something or its screen is open. On Flat the filters pass the sound through unchanged, and the
-     music leaves the path at the next pause or tapped song: switching players mid-song would be heard as a gap
+   - it's only in the path while the EQ is really shaping something, because iPhones can crackle there. Off and Flat play the untouched file:
+     leaveEq lines up a plain player with the music, then trades places with it, so there's no gap
    - a second, plain player stands by, and eqWatch hands the music to it if the sound stalls, goes silent or runs at the wrong speed */
 const iosVer = IOS ? Math.max(0, ...[...navigator.userAgent.matchAll(/(?:OS |Version\/)(\d+)[_.](\d+)/g)].map(m => +m[1] + +m[2] / 100)) : 0;
 const eqPhone = IOS && 'audioSession' in navigator && iosVer >= 17.05;
 if (IOS && !store.get('eqPhone', false)){ eq.on = false; eq.gains = PRESETS.Flat.slice(); eq.preset = 'Flat'; }   // nothing set before this existed kicks in by surprise
 if (eq.gains.every(g => !g)) eq.on = false;   // Flat is Off
 let eqRest = false, eqFails = 0, backup = null;
-const eqOpen = () => !$('#eqFull').hidden, tapped = () => !IOS || !navigator.userActivation || navigator.userActivation.isActive;
-const wantRouted = () => corsMode && eqAvailable && !state.remote && !state.casting && (!IOS || (eqPhone && !eqRest && (eqOpen() || (eq.on && (eqActive() || !!audio.routed)))));
+const tapped = () => !IOS || !navigator.userActivation || navigator.userActivation.isActive;
+const wantRouted = () => corsMode && eqAvailable && !state.remote && !state.casting && (!IOS || (eqPhone && !eqRest && eq.on && (eqActive() || !!audio.routed)));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
 let pendingSwap = false, pendingUnroute = false;
 function tripIsOpen(){ try { return trip.open; } catch { return false; } }
@@ -926,7 +926,7 @@ function ensureCtx(){
   if (graph) return true;
   try {
     if (IOS) try { navigator.audioSession.type = 'playback'; } catch {}
-    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    ctx = new (window.AudioContext || window.webkitAudioContext)(IOS ? { latencyHint: 'playback' } : {});   // bigger buffers on iPhones: steadier sound matters more than quick response
     const filters = BANDS.map(b => { const f = ctx.createBiquadFilter(); f.type = b.t; f.frequency.value = b.f; f.Q.value = 1.1; return f; });
     const pre = ctx.createGain();
     const an = ctx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.82;
@@ -954,6 +954,7 @@ function swapAudio(routed){
   const old = audio; audio = (!routed && backup) || createAudio(routed || (IOS && corsMode)); if (!routed) backup = null;
   if (routed) routeElement(audio);
   old.pause(); old.removeAttribute('src'); old.load();
+  if (!routed) eqShut();
   if (url){
     audio.src = url;
     if (t > 0){
@@ -963,14 +964,48 @@ function swapAudio(routed){
     if (playing) audio.play().catch(() => syncPlay());
   }
 }
+// Flat, mid-song: start a plain player silently, line it up with the one going through the EQ, then trade places
+let leaving = false;
+// iPhones: once nothing plays through the EQ, shut its engine down completely, so it can't disturb the plain player
+function eqShut(){
+  if (!IOS || !ctx || audio.routed || leaving) return;
+  const old = ctx; ctx = graph = eqProbe = null; eqSeen = null; try { old.close(); } catch {}
+  try { navigator.audioSession.type = 'auto'; } catch {}
+}
+function leaveEq(){
+  if (leaving || !graph) return;
+  leaving = true;
+  const old = audio, url = old.src, el = backup || createAudio(true), t0 = performance.now(); backup = null;
+  let lead = .25, tries = 0, seen = 0, ok = 0;
+  const drop = e => { e.pause(); e.removeAttribute('src'); e.load(); };
+  const stop = () => { clearInterval(timer); leaving = false; drop(el); };   // the music stays where it is; the next pause or tap tries again
+  el.muted = true; el.src = url;
+  el.addEventListener('loadedmetadata', () => { try { el.currentTime = old.currentTime + lead; } catch {} }, { once: true });
+  const timer = setInterval(() => {
+    if (audio !== old || old.src !== url || old.paused || wantRouted() || performance.now() - t0 > 15000) return stop();
+    if (el.paused || el.seeking || old.seeking || el.readyState < 3 || el.currentTime === seen){ ok = 0; seen = el.currentTime; return; }
+    seen = el.currentTime; if (++ok < 4) return;   // let it settle before measuring
+    const off = el.currentTime - old.currentTime;
+    if (Math.abs(off) > .03 && tries++ < 5){ lead = Math.max(0, Math.min(3, lead - off)); ok = 0; el.currentTime = old.currentTime + lead; return; }
+    clearInterval(timer); el.muted = false;
+    setTimeout(() => {
+      if (audio !== old || old.src !== url || old.paused || el.paused || wantRouted()) return stop();
+      const t = ctx.currentTime, g = graph.pre.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + .02);
+      audio = el; pendingUnroute = pendingSwap = leaving = false; syncPlay(); onTime();
+      setTimeout(() => { drop(old); eqShut(); }, 60);
+    }, 30);
+  }, 60);
+  el.play().catch(() => { if (leaving && audio === old) stop(); });
+}
 function ensureGraph(){
   const canSwap = tapped();
   if (!wantRouted()){
     if (audio.routed){
-      if (!audio.paused && !state.remote && !state.casting) pendingUnroute = true;
+      if (!audio.paused && !state.remote && !state.casting){ pendingUnroute = true; if (IOS){ if (canSwap) leaveEq(); else pendingSwap = true; } }
       else if (canSwap) swapAudio(false); else pendingSwap = true;
     }
     if (ctx && ctx.state === 'suspended' && audio.routed) ctx.resume();
+    if (!audio.routed) eqShut();
     return;
   }
   pendingUnroute = false;
@@ -993,9 +1028,7 @@ let eqSeen = null;
 function eqFallBack(why){
   eqRest = true; eqFails++; eqSeen = null;
   swapAudio(false);
-  const old = ctx; ctx = graph = eqProbe = null; try { old.close(); } catch {}   // the next try starts fresh, matched to the new output
-  try { navigator.audioSession.type = 'auto'; } catch {}
-  renderEqNote(); toast('The EQ didn’t get along with this speaker or car, so the music is playing without it.');
+    renderEqNote(); toast('The EQ didn’t get along with this speaker or car, so the music is playing without it.');
   if (typeof track === 'function') track('eq_fallback', { reason: why });
 }
 function eqWatch(){
@@ -1101,7 +1134,7 @@ function loadTrack(i){
   q.index = i;
   if (pendingUnroute && tapped()){   // switch players between songs, where nobody hears it. iPhones only let a new player start after a tap
     pendingUnroute = false;
-    if (audio.routed && !wantRouted()){ const old = audio; audio = backup || createAudio(IOS && corsMode); backup = null; old.pause(); old.removeAttribute('src'); old.load(); }
+    if (audio.routed && !wantRouted()){ const old = audio; audio = backup || createAudio(IOS && corsMode); backup = null; old.pause(); old.removeAttribute('src'); old.load(); eqShut(); }
   }
   if (state.casting){ castLoad(i, 0); q.buffered = true; updateNowPlaying(); syncTwin(); ['#play', '#mplay', '#seek', '#shPlay', '#shSeek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false); if (state.meta && state.meta.id === q.id && state.tab === 'setlist') renderDetail(); return; }
   ensureGraph();
@@ -1423,8 +1456,9 @@ function renderEqNote(){
   document.querySelectorAll('.band input, #eqOn, .chip').forEach(i => i.disabled = !eqAvailable);
 }
 let rafId = 0;
-// The meters behind the faders: three to a band, lined up so each fader stands in front of the part of the sound it changes. They follow the
-// sound itself on every preset, Flat included. The song's map (bass, mids, highs) stands in only where the page can't hear the music, such as on AirPlay.
+// The meters behind the faders: three to a band, lined up so each fader stands in front of the part of the sound it changes. On iPhones they
+// follow the song's map (bass, mids, highs), raised and lowered by the faders, so every preset moves alike and Flat can stay out of the EQ's path.
+// Elsewhere they follow the sound itself.
 function drawSpectrum(){
   cancelAnimationFrame(rafId);
   const cv = $('#specBig'), c2 = cv.getContext('2d'), cs = getComputedStyle(document.documentElement);
@@ -1437,14 +1471,15 @@ function drawSpectrum(){
     if (sized !== w + 'x' + h){ sized = w + 'x' + h; cv.width = w; cv.height = h;   // one dot per point is plenty behind frosted glass
       const r = [...document.querySelectorAll('.band')].map(b => b.getBoundingClientRect()); step = (r[6].left - r[0].left) / 6 / 3; x0 = r[0].left + r[0].width / 2; }
     c2.clearRect(0, 0, w, h);
-    const an = getAn(), map = an ? null : !audio.paused || state.casting ? mapBars() : null, from = Math.max(-2, -Math.ceil(x0 / step)), to = Math.min(20, Math.ceil((w - x0) / step));
+    const live = getAn(), map = (IOS || !live) && (!audio.paused || state.casting) ? mapBars() : null, an = map ? null : live, from = Math.max(-2, -Math.ceil(x0 / step)), to = Math.min(20, Math.ceil((w - x0) / step));
     if (an){ if (!data || data.length !== an.frequencyBinCount) data = new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(data); }
     const hz = k => { const p = Math.max(-.6, Math.min(6.4, k / 3)), a = Math.max(0, Math.min(5, Math.floor(p))); return Math.exp(lf[a] + (lf[a + 1] - lf[a]) * (p - a)); };
     const gr = c2.createLinearGradient(0, h, 0, h * .12); cols.forEach((x, i) => gr.addColorStop(i / 2, x)); c2.fillStyle = gr;
     for (let k = from; k <= to; k++){
       let v = 0; const p = Math.max(0, Math.min(1, (k / 3 + .4) / 6.8));
       if (an){ const n = ctx.sampleRate / 2 / data.length, a = Math.max(1, Math.floor(hz(k - .5) / n)), b = Math.max(a + 1, Math.ceil(hz(k + .5) / n)); let m = 0; for (let q = a; q < b; q++) m = Math.max(m, data[q] || 0); v = Math.max(0, Math.min(1, (m / 255 - .3) / .62 + .12 * p)); }
-      else if (map){ const q = p * 2, a = Math.min(1, Math.floor(q)), f = q - a, u = f * f * (3 - 2 * f); v = map[a] + (map[a + 1] - map[a]) * u; }
+      else if (map){ const q = p * 2, a = Math.min(1, Math.floor(q)), f = q - a, u = f * f * (3 - 2 * f); v = map[a] + (map[a + 1] - map[a]) * u;
+        if (eq.on){ const b = Math.max(0, Math.min(6, k / 3)), j = Math.min(5, Math.floor(b)); v = Math.min(1, v * (1 + (eq.gains[j] + (eq.gains[j + 1] - eq.gains[j]) * (b - j)) * .05)); } }
       const i = k - from; now[i] = now[i] || 0; now[i] += (v - now[i]) * (1 - Math.exp(-dt / (v > now[i] ? .03 : .16)));
       const bh = 6 + now[i] * h * .8, bw = step * .72, x = x0 + k * step - bw / 2;
       c2.beginPath(); c2.roundRect ? c2.roundRect(x, h - bh, bw, bh + 12, bw / 2) : c2.rect(x, h - bh, bw, bh); c2.fill();
@@ -2834,7 +2869,7 @@ function openEqFull(){
   if (state.queue) ensureGraph();
   drawSpectrum();
 }
-function hideEqFull(){ $('#eqFull').hidden = true; if (IOS && state.queue) ensureGraph(); if (ctx && IOS && !audio.routed && ctx.state === 'running') ctx.suspend(); document.body.classList.remove('trip-open'); }
+function hideEqFull(){ $('#eqFull').hidden = true; if (IOS && state.queue) ensureGraph();  document.body.classList.remove('trip-open'); }
 function closeEqFull(){ hideEqFull(); if (nav.eq){ nav.eq = false; nav.skipPop = true; history.back(); } }
 $('#setEq').onclick = openEqFull;
 $('#eqfClose').onclick = closeEqFull;
