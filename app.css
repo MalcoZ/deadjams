@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.31.15 */
+/* deadjams styles, version 2026.12.31.16 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#fdf5ec; --muted:#90a8b8;
@@ -784,13 +784,13 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
   .idle .right #castBtn,.idle .right .setbtn{grid-area:1/3/2/4}
   .toast{bottom:var(--pbar,calc(var(--player-h) + 18px))}
 }
-/* Slim player: the whole bar slides down until only its first line shows, and the play button rides up into it.
+/* Slim player: the whole bar slides down until only a strip shows, while the play button holds its place in the center.
    Only transforms and fades, so it stays smooth on any phone. The small overshoot on the way up is the bounce. */
 .slim-prog{display:none}
 @media (max-width:900px){
   .player{--up:.52s cubic-bezier(.2,1.32,.36,1);transition:translate var(--up)}
   .player::after{content:"";position:absolute;left:0;right:0;top:100%;height:40px;background:inherit}
-  .np{transition:padding .3s ease}
+  .np{transition:opacity .24s ease .1s,translate var(--up) .04s}
   .player .seek{transition:opacity .22s ease .08s,translate var(--up) .03s}
   .player .ctrls .play{transition:translate var(--up),scale var(--up)}
   .player #prev,.player #next{transition:opacity .2s ease .12s,scale .46s cubic-bezier(.2,1.6,.4,1) .1s}
@@ -798,10 +798,11 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
   .slim-prog{display:block;position:absolute;left:0;right:0;top:-1px;height:2px;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));transform:scaleX(var(--done,0));transform-origin:0 50%;opacity:0;transition:opacity .25s ease;pointer-events:none}
   .slim .player{--up:.34s cubic-bezier(.4,0,.15,1);translate:0 calc(var(--full,125px) - 52px - max(0px,env(safe-area-inset-bottom,0px) - 12px));touch-action:none;cursor:pointer}
   .slim .slim-prog{opacity:1}
-  .slim .np{padding-left:46px;padding-right:46px;touch-action:none}
-  .slim .player .ctrls .play{translate:var(--px,0) var(--py,0);scale:.8}
-  .slim .player .seek,.slim .player #prev,.slim .player #next,.slim .right .tripbtn,.slim .right #castBtn,.slim .right .setbtn{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .14s ease,visibility 0s .14s,translate .34s ease,scale .34s ease}
+  .slim .player .ctrls .play{translate:0 var(--py,0);scale:.8}
+  .slim .player .ctrls .play::before{content:"";position:absolute;inset:-9px -22px}   /* easier to hit than it looks */
+  .slim .np,.slim .player .seek,.slim .player #prev,.slim .player #next,.slim .right .tripbtn,.slim .right #castBtn,.slim .right .setbtn{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .14s ease,visibility 0s .14s,translate .34s ease,scale .34s ease}
   .slim .player .seek,.slim .right .tripbtn,.slim .right #castBtn,.slim .right .setbtn{translate:0 14px}
+  .slim .np{translate:0 -8px}
   .slim .player #prev,.slim .player #next{scale:.6}
 }
 @media (max-width:900px) and (prefers-reduced-motion:reduce){.player,.np,.player .seek,.player .ctrls .play,.player #prev,.player #next,.right .tripbtn,.right #castBtn,.right .setbtn,.slim-prog{transition:none!important}}

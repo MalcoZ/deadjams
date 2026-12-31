@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.15 */
+/* deadjams app, version 2026.12.31.16 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -3060,12 +3060,11 @@ function measureHeader(){
 function measurePlayer(){
   const pl = $('#player'), b = $('#play'), H = pl.offsetHeight;
   document.documentElement.style.setProperty('--pbar', (H + 18) + 'px');
-  // where the play button goes when the player is slim: the right end of the title line
+  // where the play button sits when the player is slim: still in the center, in the middle of the strip
   pl.style.setProperty('--full', H + 'px');
-  pl.style.setProperty('--px', (pl.offsetWidth - 38 - b.offsetLeft - b.offsetWidth / 2) + 'px');
   pl.style.setProperty('--py', (26 - b.offsetTop - b.offsetHeight / 2) + 'px');
 }
-// Phones: scrolling down slims the player to one line; scrolling up, reaching the end, or tapping it brings it back
+// Phones: scrolling down slims the player to a strip with just the play button; scrolling up, reaching the end, or tapping the strip brings it back
 const slim = { on: false, y: 0, turn: 0, hold: 0 };
 const slimOK = () => mq.matches && innerHeight > 480 && !document.body.classList.contains('idle');
 function setSlim(on){
