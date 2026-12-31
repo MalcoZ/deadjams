@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.6 */
+/* deadjams app, version 2026.12.31.7 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -790,7 +790,7 @@ function createAudio(cors){
   a.addEventListener('pause', syncPlay);
   a.addEventListener('waiting', () => { if (a !== audio) return; setLoading(true); document.querySelectorAll('.trk.playing .n').forEach(n => { if (n.querySelector('.eqbars')) n.textContent = +n.closest('.trk').dataset.i + 1; }); });
   a.addEventListener('playing', () => { if (a !== audio) return; setLoading(false); errCount = 0; state.started = true; if (/^Paused at/.test($('#npSub').textContent)) updateNowPlaying(); markPlayingRow(); syncPlay(); onTime(); });
-  a.addEventListener('pause', () => { if (a !== audio) return; setLoading(false); if (pendingUnroute && !wantRouted()){ pendingUnroute = false; setTimeout(() => { if (audio.paused && audio.routed) swapAudio(false); }, 50); } });
+  a.addEventListener('pause', () => { if (a !== audio) return; setLoading(false); if (pendingUnroute && !wantRouted() && tapped()) setTimeout(() => { if (audio.paused && audio.routed && !wantRouted()){ pendingUnroute = false; swapAudio(false); } }, 50); });
   a.addEventListener('ended', () => { if (a === audio) onEnded(); });
   a.addEventListener('error', onAudioError);
   if (window.WebKitPlaybackTargetAvailabilityEvent){
@@ -809,14 +809,16 @@ const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform ==
 const eqActive = () => eq.on && eq.gains.some(g => Math.abs(g) > .01);
 /* iPhone EQ. Shaped sound has to run through the page. From iOS 17.5 that keeps playing with the screen locked, if the page asks
    for a "playback" audio session. It still can't be trusted on every car and speaker, so:
-   - it's only in the path while the EQ is really shaping something; Off and Flat play the untouched file
+   - it's only in the path while the EQ is shaping something or its screen is open. On Flat the filters pass the sound through unchanged, and the
+     music leaves the path at the next pause or tapped song: switching players mid-song would be heard as a gap
    - a second, plain player stands by, and eqWatch hands the music to it if the sound stalls, goes silent or runs at the wrong speed */
 const iosVer = IOS ? Math.max(0, ...[...navigator.userAgent.matchAll(/(?:OS |Version\/)(\d+)[_.](\d+)/g)].map(m => +m[1] + +m[2] / 100)) : 0;
 const eqPhone = IOS && 'audioSession' in navigator && iosVer >= 17.05;
 if (IOS && !store.get('eqPhone', false)){ eq.on = false; eq.gains = PRESETS.Flat.slice(); eq.preset = 'Flat'; }   // nothing set before this existed kicks in by surprise
 if (eq.gains.every(g => !g)) eq.on = false;   // Flat is Off
 let eqRest = false, eqFails = 0, backup = null;
-const wantRouted = () => corsMode && eqAvailable && !state.remote && !state.casting && (!IOS || (eqPhone && !eqRest && eq.on && (eqActive() || !!audio.routed)));
+const eqOpen = () => !$('#eqFull').hidden, tapped = () => !IOS || !navigator.userActivation || navigator.userActivation.isActive;
+const wantRouted = () => corsMode && eqAvailable && !state.remote && !state.casting && (!IOS || (eqPhone && !eqRest && (eqOpen() || (eq.on && (eqActive() || !!audio.routed)))));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
 let pendingSwap = false, pendingUnroute = false;
 function tripIsOpen(){ try { return trip.open; } catch { return false; } }
@@ -940,7 +942,9 @@ function routeElement(el){
   if (!graph || el.routed || el.crossOrigin !== 'anonymous') return false;
   try {
     ctx.createMediaElementSource(el).connect(graph.input); el.routed = true;
-    const g = graph.pre.gain; g.cancelScheduledValues(ctx.currentTime); g.setValueAtTime(0, ctx.currentTime); applyEq();   // fade in, no click
+    const v = eq.on ? eq.gains : eq.gains.map(() => 0), t = ctx.currentTime, g = graph.pre.gain;   // already set as it should sound, with a 12 ms fade so it doesn't click
+    graph.filters.forEach((f, i) => { f.gain.cancelScheduledValues(t); f.gain.setValueAtTime(v[i], t); });
+    g.cancelScheduledValues(t); g.setValueAtTime(0, t); g.linearRampToValueAtTime(Math.pow(10, -eqPeak(v) / 20), t + .012);
     return true;
   } catch (e) { return false; }
 }
@@ -960,13 +964,13 @@ function swapAudio(routed){
   }
 }
 function ensureGraph(){
-  const canSwap = !IOS || !navigator.userActivation || navigator.userActivation.isActive;
+  const canSwap = tapped();
   if (!wantRouted()){
     if (audio.routed){
-      if (!audio.paused && !state.remote && !state.casting && !IOS) pendingUnroute = true;
+      if (!audio.paused && !state.remote && !state.casting) pendingUnroute = true;
       else if (canSwap) swapAudio(false); else pendingSwap = true;
     }
-    if (ctx && ctx.state === 'suspended') ctx.resume();
+    if (ctx && ctx.state === 'suspended' && audio.routed) ctx.resume();
     return;
   }
   pendingUnroute = false;
@@ -976,7 +980,12 @@ function ensureGraph(){
     eqSeen = null;
   }
   if (!ensureCtx()) return;
-  if (ctx.state !== 'running') ctx.resume();
+  if (ctx.state !== 'running'){
+    const up = ctx.resume(), mine = ctx;
+    if (IOS && !audio.routed && !audio.paused && audio.crossOrigin === 'anonymous'){   // let the EQ warm up first; the music keeps playing as it was until then
+      Promise.resolve(up).then(() => { if (ctx === mine && ctx.state === 'running' && !audio.routed && wantRouted()) routeElement(audio); }).catch(() => {}); return;
+    }
+  }
   if (!audio.routed){ if (audio.crossOrigin === 'anonymous') routeElement(audio); else if (canSwap) swapAudio(true); }
 }
 ['click', 'touchend'].forEach(ev => document.addEventListener(ev, () => { if (pendingSwap){ pendingSwap = false; if (state.queue) ensureGraph(); } }, { capture: true, passive: true }));
@@ -1090,9 +1099,9 @@ function markPlayingRow(){
 function loadTrack(i){
   const q = state.queue; if (!q || i < 0 || i >= q.tracks.length) return;
   q.index = i;
-  if (pendingUnroute){   // switch players between songs, where nobody hears it
+  if (pendingUnroute && tapped()){   // switch players between songs, where nobody hears it. iPhones only let a new player start after a tap
     pendingUnroute = false;
-    if (audio.routed && !wantRouted()){ const old = audio; audio = createAudio(IOS && corsMode); old.pause(); old.removeAttribute('src'); old.load(); }
+    if (audio.routed && !wantRouted()){ const old = audio; audio = backup || createAudio(IOS && corsMode); backup = null; old.pause(); old.removeAttribute('src'); old.load(); }
   }
   if (state.casting){ castLoad(i, 0); q.buffered = true; updateNowPlaying(); syncTwin(); ['#play', '#mplay', '#seek', '#shPlay', '#shSeek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false); if (state.meta && state.meta.id === q.id && state.tab === 'setlist') renderDetail(); return; }
   ensureGraph();
@@ -1415,7 +1424,7 @@ function renderEqNote(){
 }
 let rafId = 0;
 // The meters behind the faders: three to a band, lined up so each fader stands in front of the part of the sound it changes. They follow the
-// sound itself while the EQ is shaping it, and the song's map (bass, mids, highs) when it isn't, since then the sound doesn't pass through the page.
+// sound itself on every preset, Flat included. The song's map (bass, mids, highs) stands in only where the page can't hear the music, such as on AirPlay.
 function drawSpectrum(){
   cancelAnimationFrame(rafId);
   const cv = $('#specBig'), c2 = cv.getContext('2d'), cs = getComputedStyle(document.documentElement);
@@ -2489,7 +2498,6 @@ async function openTrip(){
 }
 function closeTrip(){
   if (!trip.open) return;
-  if (IOS && graph && audio.routed && !wantRouted()){ try { const g = graph.pre.gain; g.cancelScheduledValues(ctx.currentTime); g.setTargetAtTime(0, ctx.currentTime, .025); } catch {} }
   endTripDemo();
   trip.open = false; if (graph) graph.an.smoothingTimeConstant = .82;
   setTimeout(() => { if (!trip.open) cancelAnimationFrame(trip.raf); }, 320);   // keep drawing while it fades
@@ -2826,7 +2834,7 @@ function openEqFull(){
   if (state.queue) ensureGraph();
   drawSpectrum();
 }
-function hideEqFull(){ $('#eqFull').hidden = true; if (IOS && audio.routed && !eqActive()) swapAudio(false); document.body.classList.remove('trip-open'); }
+function hideEqFull(){ $('#eqFull').hidden = true; if (IOS && state.queue) ensureGraph(); if (ctx && IOS && !audio.routed && ctx.state === 'running') ctx.suspend(); document.body.classList.remove('trip-open'); }
 function closeEqFull(){ hideEqFull(); if (nav.eq){ nav.eq = false; nav.skipPop = true; history.back(); } }
 $('#setEq').onclick = openEqFull;
 $('#eqfClose').onclick = closeEqFull;
