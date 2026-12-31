@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.18 */
+/* deadjams app, version 2026.12.31.19 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -501,7 +501,7 @@ function openShow(g, sourceId, auto = false){
   if (mq.matches && !document.body.classList.contains('viewing')){ listScroll = getY(); history.pushState({ tr: 'show' }, ''); nav.show = true; }
   document.body.classList.remove('returning'); document.body.classList.add('viewing'); applyShrink(); window.relayoutWord && window.relayoutWord();
   document.querySelectorAll('.show').forEach(b => b.setAttribute('aria-current', b.dataset.date === keyOf(g)));
-  if (matchMedia('(max-width: 900px)').matches){ slim.hold = performance.now() + 400; setY(0); setSlim(false); }
+  if (matchMedia('(max-width: 900px)').matches){ slim.hold = performance.now() + 400; setY(0); }   // the player stays as it was, slim or full
   return loadSource(sourceId && g.sources.some(s => s.identifier === sourceId) ? sourceId : g.sources[0].identifier);
 }
 async function loadSource(id){
@@ -1298,7 +1298,7 @@ function onTime(){
   const d = audio.duration, c = audio.currentTime;
   const total = isFinite(d) && d > 0 ? d : (state.queue ? state.queue.tracks[state.queue.index].len : 0);
   const p = total ? Math.min(1, c / total) : 0;
-  $('#player').style.setProperty('--done', p.toFixed(4));
+  $('.ply-bg').style.setProperty('--done', p.toFixed(4));
   SEEKS.forEach(([sel, cur, dur]) => {
     const el = $(sel);
     $(dur).textContent = clock(total);
@@ -1607,7 +1607,7 @@ function hideDetail(plain){
   nav.show = false;
   if (!plain && !reduceMotion && mq.matches){ clearTimeout(backT); document.body.classList.add('returning'); backT = setTimeout(() => document.body.classList.remove('returning'), 420); }
   document.body.classList.remove('viewing'); applyShrink(); window.relayoutWord && window.relayoutWord();
-  slim.hold = performance.now() + 500; setSlim(false);
+  slim.hold = performance.now() + 500;
   requestAnimationFrame(() => { setY(listScroll); applyShrink(); markDial(); });
 }
 function closeDetail(){ if (nav.show) history.back(); else hideDetail(); }
@@ -3061,11 +3061,9 @@ function measureHeader(){
 }
 // keep the last song row clear of the player bar
 function measurePlayer(){
-  const pl = $('#player'), row = pl.querySelector('.ctrls'), H = pl.offsetHeight;
+  const pl = $('#player'), H = pl.offsetHeight;
   document.documentElement.style.setProperty('--pbar', (H + 18) + 'px');
-  // how far the row of buttons rides up as the player slides down, so it stays where it is on screen
   pl.style.setProperty('--full', H + 'px');
-  pl.style.setProperty('--py', (26 - row.offsetTop - row.offsetHeight / 2) + 'px');
 }
 // Phones: scrolling down slims the player to its row of buttons; scrolling up or tapping between the buttons brings the title and scrubber back
 const slim = { on: false, y: 0, turn: 0, hold: 0 };
@@ -3074,15 +3072,16 @@ function setSlim(on){
   if (on && !slimOK()) on = false;
   slim.turn = slim.y = Math.max(0, getY());
   if (on === slim.on) return;
-  slim.on = on; document.body.classList.toggle('slim', on);
+  slim.on = on; $('#player').classList.toggle('slim', on);   // on the player alone, so the phone doesn't restyle the whole page mid-animation
 }
 function slimScroll(){
   const inner = innerScroll() ? $('#page') : document.documentElement, max = inner.scrollHeight - (innerScroll() ? inner.clientHeight : innerHeight);
   const y = Math.max(0, Math.min(max, getY())), down = y > slim.y;
   if (performance.now() < slim.hold){ slim.y = slim.turn = y; return; }   // the app is scrolling, not you
+  if (y === slim.y) return;
   if (down !== slim.down){ slim.down = down; slim.turn = slim.y; }        // measured from where you changed direction
   slim.y = y;
-  if (slim.on){ if (y < 12 || slim.turn - y > 22) setSlim(false); }
+  if (slim.on){ if ((!down && y < 12) || slim.turn - y > 22) setSlim(false); }
   else if (max > 140 && y > 60 && y - slim.turn > 30) setSlim(true);
 }
 addEventListener('scroll', slimScroll, { passive: true });
