@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.30 */
-const APP_VERSION = '2026.12.30.30';
+/* deadjams app, version 2026.12.30.31 */
+const APP_VERSION = '2026.12.30.31';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1280,6 +1280,8 @@ function setVol(v){ volume = v; audio.volume = v; vol.value = v * 100; vol.style
 vol.addEventListener('input', () => { setVol(vol.value / 100); if (volume > 0) lastVol = volume; });
 $('#mute').onclick = () => setVol(volume > 0 ? 0 : lastVol || 0.9);
 setVol(volume);
+// the icon people know from their own device: AirPlay on Apple, Cast everywhere else
+if (IOS || window.WebKitPlaybackTargetAvailabilityEvent) document.documentElement.classList.add('airplay');
 $('#castBtn').onclick = openSpeakers;
 $('#shCast').onclick = openSpeakers;
 $('#np').onclick = () => { if (!state.queue) return; if (mq.matches) openSheet(); else goToPlayingShow(); };
@@ -2869,7 +2871,7 @@ function barsLoop(){
   an.getByteFrequencyData(tbuf);
   const hz0 = ctx.sampleRate / 2 / tbuf.length;
   const lvl = [[40, 250], [250, 2000], [2000, 8000]].map(([f0, f1]) => { const a0 = Math.max(1, Math.floor(f0 / hz0)), a1 = Math.ceil(f1 / hz0); let m = 0; for (let k = a0; k <= a1; k++) m += tbuf[k]; return m / ((a1 - a0 + 1) * 255); });
-  barsEl.forEach(el => { el.classList.add('vol'); [...el.children].forEach((bar, k) => { bar.style.height = (2 + Math.min(1, lvl[k] * [1.4, 1.9, 2.8][k]) * 11).toFixed(1) + 'px'; }); });
+  barsEl.forEach(el => { el.classList.add('vol'); [...el.children].forEach((bar, k) => { bar.style.height = (16 + Math.min(1, lvl[k] * [1.4, 1.9, 2.8][k]) * 84).toFixed(0) + '%'; }); });
 }
 requestAnimationFrame(barsLoop);
 
