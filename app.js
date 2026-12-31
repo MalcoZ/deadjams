@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.41 */
-const APP_VERSION = '2026.12.30.41';
+/* deadjams app, version 2026.12.31.1 */
+const APP_VERSION = '2026.12.31.1';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -3093,13 +3093,50 @@ setInterval(() => {
   if (++listenSec % 60 === 0){ const q = state.queue; track('listen_minute', { song: q.tracks[q.index].title, ...showParams(q.show), trip_out: trip.open ? 1 : 0 }); }
 }, 1000);
 
-/* ---------- the j follows the song (Settings, off to begin with) ----------
-   Uses the same small beat map as Trip out. Hops are started a little early so the foot lands on the beat. Loud passages get a full
-   dance, quiet ones a smaller one, and stretches with no clear beat get a soft steady sway. Without a map, the plain CSS dance carries on. */
-const LAND = .36, HOPS = 520;   // seconds from the start of a hop to the foot landing; length of a hop in ms
-const danceWanted = () => { const n = navigator.connection; return store.get('beatj', false) && !reduceMotion && !document.hidden && document.body.classList.contains('playing') && !(n && (n.saveData || n.type === 'cellular')); };
-function jHop(a){
-  const small = $('.top').classList.contains('shrunk'), d = v => (v * a).toFixed(2) + 'deg', z = (x, y) => `${(1 + x * a).toFixed(4)} ${(1 + y * a).toFixed(4)}`, o = { duration: HOPS };
+/* ---------- the j follows the song ----------
+   Uses the same small beat map as Trip out. Hops start a little early so the foot lands on the beat. How big they are follows how loud the
+   band really is, measured against the loudest this recording has been; in quiet stretches it also takes every other beat. Where there's
+   no clear beat it only sways. Until the map arrives, the plain CSS dance carries on. */
+const danceWanted = () => { const n = navigator.connection; return !reduceMotion && !document.hidden && document.body.classList.contains('playing') && !(n && (n.saveData || n.type === 'cellular')); };
+// Finds the beat in a pulse: tempo first, over several seconds at a time, then the chain of beats that best fits both the tempo and the hits
+function findBeats(d, n, sps){
+  const on = new Float32Array(n), x = new Float32Array(n);
+  for (let i = 2; i < n; i++){ const o = i * 4; let v = 0;
+    for (let b = 0; b < 3; b++){ const a = d[o + b] / 255, p = Math.max(d[o - 4 + b], d[o - 8 + b]) / 255; v += Math.max(0, a - p) * [1, .7, .8][b]; }
+    x[i] = v; }
+  // even out: compare each hit with the couple of seconds around it
+  const W = Math.round(sps * 1.5), sum = new Float64Array(n + 1), sq = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++){ sum[i + 1] = sum[i] + x[i]; sq[i + 1] = sq[i] + x[i] * x[i]; }
+  for (let i = 0; i < n; i++){ const a = Math.max(0, i - W), b = Math.min(n, i + W), m = (sum[b] - sum[a]) / (b - a), s = Math.sqrt(Math.max(1e-6, (sq[b] - sq[a]) / (b - a) - m * m)); on[i] = Math.min(4, Math.max(0, (x[i] - m) / (s + .02))); }
+  // tempo every two seconds
+  const P0 = Math.round(sps * .33), P1 = Math.round(sps * 1.0), K = P1 - P0 + 1, hop = Math.round(sps * 2), win = Math.round(sps * 9), T = Math.max(1, Math.ceil(n / hop)), sal = [], conf = [];
+  for (let t = 0; t < T; t++){
+    const a = Math.max(0, Math.min(n - win, t * hop - (win >> 1))), b = Math.min(n, a + win), ac = l => { let s = 0; for (let i = a + l; i < b; i++) s += on[i] * on[i - l]; return s / Math.max(1, b - a - l); };
+    const c0 = ac(0) + 1e-6; let mean = 0; for (let i = a; i < b; i++) mean += on[i]; mean /= Math.max(1, b - a); const base = mean * mean, L = new Float32Array(P1 * 4 + 6);
+    for (let l = P0 >> 1; l < L.length; l++) L[l] = (ac(l) - base) / c0;
+    const at = l => { const i = Math.floor(l), f = l - i; return L[i] * (1 - f) + L[i + 1] * f; }, row = new Float32Array(K); let mx = 0;
+    for (let k = 0; k < K; k++){ const p = P0 + k, sec = p / sps; let v = 0; for (let h = 1; h <= 4; h++){ let m = -1; for (let q = -h * .5; q <= h * .5; q += .5) m = Math.max(m, at(p * h + q)); v += m * [0, 1, .9, .6, .7][h]; }
+      row[k] = Math.max(0, v / 3.2) * Math.exp(-.5 * (Math.log2(sec / .52) / .55) ** 2); mx = Math.max(mx, row[k]); }
+    sal.push(row); conf.push(mx);
+  }
+  // the tempo may drift but not leap
+  const path = new Int16Array(T), back = []; let cur = sal[0].slice();
+  for (let t = 1; t < T; t++){ const nx = new Float32Array(K), bk = new Int16Array(K);
+    let best = 0; for (let k = 0; k < K; k++) if (cur[k] > cur[best]) best = k;
+    for (let k = 0; k < K; k++){ let v = cur[best] - .22, w = best; for (let j = Math.max(0, k - 3); j <= Math.min(K - 1, k + 3); j++){ const c = cur[j] - .012 * Math.abs(j - k); if (c > v){ v = c; w = j; } } nx[k] = v + sal[t][k]; bk[k] = w; }
+    back.push(bk); cur = nx; }
+  let k = 0; for (let i = 1; i < K; i++) if (cur[i] > cur[k]) k = i; for (let t = T - 1; t >= 0; t--){ path[t] = k; if (t) k = back[t - 1][k]; }
+  const per = i => { const f = Math.min(T - 1, i / hop), a = Math.floor(f), b = Math.min(T - 1, a + 1); return P0 + path[a] + (path[b] - path[a]) * (f - a) * (Math.abs(path[b] - path[a]) < 5); };
+  // the chain of beats
+  const sc = new Float32Array(n), pr = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++){ const p = per(i); let v = 0, w = -1; for (let j = Math.max(0, Math.round(i - p * 1.6)), e = Math.round(i - p * .6); j <= e; j++){ const g = Math.log((i - j) / p), c = sc[j] - 60 * g * g; if (c > v){ v = c; w = j; } }
+    sc[i] = v * .995 + on[i] + .35 * ((on[i - 1] || 0) + (on[i + 1] || 0)); pr[i] = w; }
+  let e = n - 1; for (let i = Math.max(0, Math.round(n - per(n - 1) * 1.5)); i < n; i++) if (sc[i] > sc[e]) e = i;
+  const beats = []; for (; e >= 0; e = pr[e]) beats.push(e); beats.reverse();
+  return { beats, hit: i => on[i] || 0, sure: i => conf[Math.min(T - 1, Math.round(i / hop))] };
+}
+function jHop(a, ms){
+  const small = $('.top').classList.contains('shrunk'), d = v => (v * a).toFixed(2) + 'deg', z = (x, y) => `${(1 + x * a).toFixed(4)} ${(1 + y * a).toFixed(4)}`, o = { duration: ms };
   const E = ['ease-out', 'ease-in-out', 'ease-out', 'ease-in', 'ease-out', 'ease-out', 'ease-in-out', 'linear'], T = [0, .12, .42, .56, .7, .78, .88, 1], lift = small ? 23 : 19;
   const go = (el, key, vals) => el.animate(vals.map((v, i) => ({ offset: T[i], easing: E[i], [key]: v })), o);
   wordLayers.forEach(L => {
@@ -3109,25 +3146,38 @@ function jHop(a){
     go(L.dot, 'translate', [0, .02, -.075, -.066, .012, 0, 0, 0].map(v => `0 ${(v * a).toFixed(4)}em`));
   });
 }
-let jLast = -9, jSong = null, jWait = 0;
+// beats and loudness for a song, worked out once it has all arrived, and once early so the dance needn't wait
+const tapeLoud = new Map();   // the loudest each recording has been, so a quiet song on a loud tape counts as quiet
+function songBeats(e, tape){
+  if (e.bt && (e.bt.n === e.n || !e.done && e.n < e.bt.n * 2)) return e.bt;
+  if (!e.done && e.n < e.sps * 20) return e.bt || null;
+  const n = e.n, f = findBeats(e.d, n, e.sps), W = Math.round(e.sps * 1.6), pw = new Float64Array(n + 1), step = 21, lv = [];
+  for (let i = 0; i < n; i++) pw[i + 1] = pw[i] + 10 ** ((e.d[i * 4 + 3] >> 2) / 10.5);
+  const loud = i => { const a = Math.max(0, i - W), b = Math.min(n, i + W); return 10.5 * Math.log10((pw[b] - pw[a]) / Math.max(1, b - a) + 1e-9); };
+  for (let i = 0; i < n; i += step) lv.push(loud(i)); lv.sort((a, b) => a - b);
+  const top = Math.max(tapeLoud.get(tape) || 0, lv[Math.floor(lv.length * .95)] || 0, 42); tapeLoud.set(tape, top);
+  return e.bt = { n, ...f, full: i => Math.min(1, Math.max(0, 1 - (Math.max(top, tapeLoud.get(tape)) - 1.5 - loud(i)) / 13)) };   // 1 at full tilt, 0 at a hush
+}
+let jLast = -9, jSong = null, jWait = 0, jCalm = false, jSide = 0;
 setInterval(() => {
-  const e = danceWanted() && !tripIsOpen() ? nowPulse() : null, on = !!(e && e.n > 0 && !e.failed);
-  document.body.classList.toggle('beat', on);
-  if (!on || jWait) return;
-  const t = playTime(), key = pulseKey(state.queue.tracks[state.queue.index]);
+  const e = danceWanted() && !tripIsOpen() ? nowPulse() : null, q = state.queue, bt = e && e.n > 0 && !e.failed ? songBeats(e, q.id) : null;
+  document.body.classList.toggle('beat', !!bt);
+  if (!bt || jWait) return;
+  const t = playTime(), key = pulseKey(q.tracks[q.index]), B = bt.beats, sps = e.sps;
   if (key !== jSong || t < jLast - 1.5 || t > jLast + 4){ jSong = key; jLast = t; }
-  let hit = 0;   // the next beat far enough away to jump for
-  for (let i = Math.ceil(Math.max(t + LAND, jLast + .4) * e.sps), end = Math.min(e.n, (t + 1.7) * e.sps); i < end; i++) if (e.d[i * 4 + 3] & 1){ hit = i / e.sps; break; }
-  const at = hit || Math.max(jLast + .62, t + LAND), wait = at - LAND - t; if (wait > .14) return;   // look again nearer the time
-  // how much is going on around then: bass and mids, plus how many beats and notes land
-  let lv = 0, busy = 0, n = 0; for (let i = Math.max(0, Math.floor((at - 1.2) * e.sps)), end = Math.min(e.n, (at + 1.2) * e.sps); i < end; i++){ lv += (e.d[i * 4] + e.d[i * 4 + 1]) / 510; if (e.d[i * 4 + 3]) busy++; n++; }
-  const loud = n ? Math.min(1, .75 * lv / n / .5 + .25 * busy / 9) : .4, a = (.3 + .8 * loud) * (hit ? 1 : .6);
-  jLast = at; jWait = setTimeout(() => { jWait = 0; if (document.body.classList.contains('beat')) jHop(a); }, Math.max(0, wait * 1000));
-}, 60);
+  let lo = 0, hi = B.length; const from = Math.max(t + .3, jLast + .3) * sps; while (lo < hi){ const m = (lo + hi) >> 1; if (B[m] < from) lo = m + 1; else hi = m; }
+  const now = Math.round(t * sps), full = bt.full(now), gap = (B[lo + 1] - B[lo]) / sps || .55;
+  jCalm = jCalm ? full < .62 : full < .45;                 // every other beat when it's quiet, on whichever ones hit harder
+  if (jCalm && lo + 1 < B.length){ let s = 0; for (let k = Math.max(0, lo - 12); k < Math.min(B.length, lo + 12); k++) s += (k & 1 ? -1 : 1) * bt.hit(B[k]); if (Math.abs(s) > 3) jSide = s > 0 ? 0 : 1; if ((lo & 1) !== jSide) lo++; }
+  const sure = lo < B.length && bt.sure(now) > .085, every = gap * (jCalm ? 2 : 1), len = Math.min(.66, Math.max(.36, every * .95)), land = len * .7;
+  const at = sure ? B[lo] / sps : Math.max(jLast + 1.15, t + land), wait = at - land - t; if (wait > .1) return;   // look again nearer the time
+  const a = sure ? .12 + 1.03 * bt.full(Math.round(at * sps)) ** 1.2 : .1 + .3 * full;
+  jLast = at; jWait = setTimeout(() => { jWait = 0; if (document.body.classList.contains('beat')) jHop(a, len * 1000); }, Math.max(0, wait * 1000));
+}, 50);
 
 /* ---------- the song's pulse ----------
    Trip out follows the recording itself, not the sound coming out, so volume and the equalizer make no difference. Our helper listens to the song and sends back just its beats and levels
-   (api/pulse.mjs): about 10 KB a minute. The phone never downloads or decodes the song a second time. Only asked for while Trip out is open or the j is following the song. */
+   (api/pulse.mjs): about 10 KB a minute. The phone never downloads or decodes the song a second time. Asked for while a song plays with the app on screen. */
 const playTime = () => state.casting && remotePlayer ? remotePlayer.currentTime : audio.currentTime;
 const pulses = new Map();   // the last few songs, by address
 function pulseKey(tr){
@@ -3157,7 +3207,7 @@ async function hearSong(key){
   };
   try {
     alive();
-    const res = await fetch('api/pulse?' + key, { signal: e.ctl.signal });
+    const res = await fetch('api/pulse?' + key + '&v=2', { signal: e.ctl.signal });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     if (res.body && res.body.getReader){ const rd = res.body.getReader(); for (;;){ const { value, done } = await rd.read(); if (done) break; alive(); add(value); } }
     else add(new Uint8Array(await res.arrayBuffer()));
@@ -3187,8 +3237,6 @@ $('#appVersion').onclick = () => {
   try { if (window.gtag) window.gtag('consent', 'update', { analytics_storage: off ? 'denied' : 'granted' }); } catch {}
   toast(off ? 'This device is no longer counted in analytics' : 'This device is counted in analytics again'); haptic();
 };
-$('#setBeat').checked = store.get('beatj', false);
-$('#setBeat').onchange = e => { store.set('beatj', e.target.checked); haptic(); };
 $('#setCalm').checked = store.get('calm', false);
 $('#setCalm').onchange = e => store.set('calm', e.target.checked);
 
