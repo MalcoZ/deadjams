@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.34 */
-const APP_VERSION = '2026.12.30.34';
+/* deadjams app, version 2026.12.30.35 */
+const APP_VERSION = '2026.12.30.35';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1183,7 +1183,7 @@ function syncPlay(){
 // Cover art for the lock screen and CarPlay, drawn per show
 const artCache = new Map();
 /* ---------- your color: one slider recolors the whole app ----------
-   Everything is worked out from a hue in OKLCH, where the same numbers look equally bright in every color, so text stays readable. */
+   Everything is worked out from the background in OKLCH, where the same numbers look equally bright in every color, so text stays readable. */
 const ART = { a: '#2f5f80', b: '#132433', c: '#060c12', ring: '169,216,245', ink: '#ecf6fc', soft: '#90a8b8', name: '#a9d8f5' };
 let tint = store.get('tint', null); if (tint && !(tint.v && tint.art)) tint = null;
 function hueRGB(L, C, H){   // to 0-255 red, green, blue, easing off the strength until a screen can show it
@@ -1194,36 +1194,57 @@ function hueRGB(L, C, H){   // to 0-255 red, green, blue, easing off the strengt
     if (C <= 0 || rgb.every(v => v > -.0005 && v < 1.0005)) return rgb.map(v => { v = Math.min(1, Math.max(0, v)); return Math.round(255 * (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055)); });
   }
 }
-// h is the hue; s is the shade, from 0 (nearly black) to 1 (bright and rich)
-const SHADE = .4, HUE = 243, bgL = s => .13 + .21 * s, bgC = s => .03 + .095 * s;
-const hueHex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
-function makeTint(h, s = SHADE){
-  const t = (L, C, d = 0) => hueRGB(L, C, h + d).join(','), x = (L, C, d = 0) => hueHex(hueRGB(L, C, h + d)), L = bgL(s), C = bgC(s);
-  const bg = x(L, C), ink = x(.975, .012), c1 = x(.95, .045), c2 = x(.83, .15), c3 = x(.72, .19, 24), muted = x(.73 + .1 * s, .055);
-  return { h, s, bg, v: { '--bg': bg, '--bg3': t(L, C), '--surface-solid': x(L + .06, C + .017), '--ink': ink, '--muted': muted, '--accent': c2, '--accent-ink': x(.2, .06),
-      '--c1': c1, '--c2': c2, '--c3': c3, '--c4': c3, '--t-hi': t(.84, .12), '--t-mid': t(.64, .2), '--t-lo': t(.48, .12), '--t-deep': t(L + .055, C + .012), '--t-ink': t(.42, .08),
-      '--g1': x(L + .055, C + .027), '--g2': x(L * .65, C * .66), '--wm1': c1, '--wm2': c1, '--wm3': c2, '--wm4': c3, '--wm5': c3 },
-    art: { a: x(.44 + .2 * s, .17), b: x(L + .055, C + .027), c: x(L * .65, C * .66), ring: t(.84, .12), ink, soft: muted, name: c2 } };
+// The slider glides through fifty hand-picked background colors, [lightness, strength, hue], each row light to dark and the next
+// back up again so neighbours always flow. The first number is how much of the slider a row gets: mostly blues, greens and purples.
+const HUES = [
+  [.6, [.29, .014, 60], [.22, .008, 60], [.17, .006, 260], [.23, .01, 250], [.29, .014, 240]],
+  [1.6, [.29, .045, 255], [.34, .07, 258], [.28, .08, 262], [.24, .06, 262], [.2, .04, 265]],
+  [1.6, [.2, .035, 240], [.25, .05, 235], [.3, .065, 238], [.32, .04, 235], [.37, .06, 230]],
+  [1.5, [.37, .055, 195], [.32, .035, 205], [.29, .05, 195], [.25, .042, 200], [.2, .03, 205]],
+  [1.5, [.2, .03, 160], [.25, .045, 158], [.31, .032, 165], [.3, .06, 155], [.37, .05, 152]],
+  [.45, [.37, .055, 110], [.31, .055, 122], [.3, .035, 105], [.26, .04, 126], [.21, .03, 122]],
+  [.35, [.21, .025, 70], [.26, .04, 75], [.29, .03, 60], [.31, .06, 78], [.37, .07, 82]],
+  [.4, [.38, .085, 48], [.32, .085, 40], [.31, .045, 50], [.27, .055, 42], [.22, .035, 45]],
+  [.8, [.21, .05, 20], [.25, .075, 18], [.28, .055, 5], [.3, .105, 24], [.34, .085, 8]],
+  [1.8, [.28, .07, 345], [.22, .045, 340], [.24, .055, 312], [.29, .075, 300], [.34, .08, 288]]];
+const hueStops = [];   // where each color sits along the slider, 0 to 1
+{ let at = 0, w0 = 0; HUES.forEach(([w, ...row]) => row.forEach(([L, C, H]) => { if (hueStops.length) at += (w + w0) / 2; w0 = w; hueStops.push({ at, L, a: C * Math.cos(H * Math.PI / 180), b: C * Math.sin(H * Math.PI / 180) }); })); hueStops.forEach(x => { x.at /= at; }); }
+function hueAt(p){
+  let k = hueStops.findIndex(x => x.at >= p); if (k < 1) k = 1;
+  const m = hueStops[k - 1], n = hueStops[k], f = Math.min(1, Math.max(0, (p - m.at) / (n.at - m.at))), mix = q => m[q] + (n[q] - m[q]) * f, a = mix('a'), b = mix('b');
+  return [mix('L'), Math.hypot(a, b), (Math.atan2(b, a) * 180 / Math.PI + 360) % 360];
 }
-function applyTint(h, s){   // null goes back to the original
+const hueHex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+const HUE0 = hueStops[10].at;   // the closest spot to the original midnight blue
+function makeTint(p){
+  const [L, C, H] = hueAt(p), t = (l, k, d = 0) => hueRGB(l, k, H + d).join(','), x = (l, k, d = 0) => hueHex(hueRGB(l, k, H + d));
+  const bg = x(L, C), ink = x(.975, .008), c1 = x(.95, .025), c2 = x(.85, Math.min(.115, .025 + C)), c3 = x(.75, Math.min(.145, .03 + C * 1.4), 20), muted = x(.77, Math.min(.04, C * .7));
+  const hi = t(.84, Math.min(.1, .015 + C)), g1 = x(L + .055, C * 1.25), g2 = x(L * .62, C * .7);
+  return { p, bg, v: { '--bg': bg, '--bg3': t(L, C), '--surface-solid': x(L + .055, C * 1.1), '--ink': ink, '--muted': muted, '--accent': c2, '--accent-ink': x(.2, .03),
+      '--c1': c1, '--c2': c2, '--c3': c3, '--c4': c3, '--t-hi': hi, '--t-mid': t(.64, Math.min(.18, C * 2.2)), '--t-lo': t(.48, C * 1.5), '--t-deep': t(L + .05, C * 1.1), '--t-ink': t(.42, C),
+      '--g1': g1, '--g2': g2, '--wm1': c1, '--wm2': c1, '--wm3': c2, '--wm4': c3, '--wm5': c3 },
+    art: { a: x(.5, Math.min(.15, C * 1.8)), b: g1, c: g2, ring: hi, ink, soft: muted, name: c2 } };
+}
+function applyTint(p){   // null goes back to the original
   const r = document.documentElement.style;
   if (tint) for (const k in tint.v) r.removeProperty(k);
-  tint = h == null ? null : makeTint(h, s);
+  tint = p == null ? null : makeTint(p);
   if (tint) for (const k in tint.v) r.setProperty(k, tint.v[k]);
   clockStrip(false); artCache.clear(); hueUI();
 }
-const hueVivid = h => hueHex(hueRGB(.62, .26, h));   // the strongest version of a hue, for the slider itself
 function hueUI(){
-  const h = tint ? tint.h : HUE, s = tint ? tint.s ?? SHADE : SHADE, a = $('#setHue'), b = $('#setShade');
-  $('#hueReset').hidden = !tint; a.value = h; b.value = Math.round(s * 100);
-  a.style.setProperty('--spot', hueVivid(h)); b.style.setProperty('--spot', hueHex(hueRGB(bgL(s), bgC(s), h)));
-  b.style.setProperty('--track', `linear-gradient(90deg,${[0, .25, .5, .75, 1].map(k => hueHex(hueRGB(bgL(k), bgC(k), h)))})`);
+  const p = tint ? tint.p : HUE0, a = $('#setHue');
+  $('#hueReset').hidden = !tint; a.value = Math.round(p * 1000); a.style.setProperty('--spot', tint ? tint.bg : '#0b1620');
 }
-{ let wait = 0; const now = () => applyTint(+$('#setHue').value, $('#setShade').value / 100);
-  $('#setHue').style.setProperty('--track', `linear-gradient(90deg,${Array.from({ length: 37 }, (_, i) => hueVivid(i * 10))})`);
-  ['#setHue', '#setShade'].forEach(id => {
-    $(id).addEventListener('input', () => { cancelAnimationFrame(wait); wait = requestAnimationFrame(now); });
-    $(id).addEventListener('change', () => { cancelAnimationFrame(wait); now(); store.set('tint', tint); updateNowPlaying(); haptic(); }); });
+if (tint && tint.p == null){   // a color picked on the earlier sliders: move it to the closest one here
+  const o = [.13 + .21 * (tint.s ?? .4), .03 + .095 * (tint.s ?? .4), tint.h], lab = ([L, C, H]) => [L, C * Math.cos(H * Math.PI / 180), C * Math.sin(H * Math.PI / 180)], w = lab(o);
+  let best = 0, bd = 9; for (let i = 0; i <= 300; i++){ const d = Math.hypot(...lab(hueAt(i / 300)).map((v, k) => v - w[k])); if (d < bd){ bd = d; best = i / 300; } }
+  applyTint(best); store.set('tint', tint);
+}
+{ let wait = 0; const now = () => applyTint($('#setHue').value / 1000);
+  $('#setHue').style.setProperty('--track', `linear-gradient(90deg,${hueStops.map(x => `${hueHex(hueRGB(...hueAt(x.at)))} ${(x.at * 100).toFixed(1)}%`)})`);
+  $('#setHue').addEventListener('input', () => { cancelAnimationFrame(wait); wait = requestAnimationFrame(now); });
+  $('#setHue').addEventListener('change', () => { cancelAnimationFrame(wait); now(); store.set('tint', tint); updateNowPlaying(); haptic(); });
   $('#hueReset').onclick = () => { applyTint(null); store.set('tint', null); updateNowPlaying(); haptic(); }; }
 function coverArt(g){
   if (artCache.has(g.date)) return artCache.get(g.date);
