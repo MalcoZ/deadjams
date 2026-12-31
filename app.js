@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.35 */
-const APP_VERSION = '2026.12.30.35';
+/* deadjams app, version 2026.12.30.36 */
+const APP_VERSION = '2026.12.30.36';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1194,19 +1194,18 @@ function hueRGB(L, C, H){   // to 0-255 red, green, blue, easing off the strengt
     if (C <= 0 || rgb.every(v => v > -.0005 && v < 1.0005)) return rgb.map(v => { v = Math.min(1, Math.max(0, v)); return Math.round(255 * (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055)); });
   }
 }
-// The slider glides through fifty hand-picked background colors, [lightness, strength, hue], each row light to dark and the next
-// back up again so neighbours always flow. The first number is how much of the slider a row gets: mostly blues, greens and purples.
+// The slider glides through these background colors, [lightness, strength, hue]: grays, then purple round to blue, teal and green.
+// The first number is how much of the slider each row gets.
 const HUES = [
-  [.6, [.29, .014, 60], [.22, .008, 60], [.17, .006, 260], [.23, .01, 250], [.29, .014, 240]],
-  [1.6, [.29, .045, 255], [.34, .07, 258], [.28, .08, 262], [.24, .06, 262], [.2, .04, 265]],
-  [1.6, [.2, .035, 240], [.25, .05, 235], [.3, .065, 238], [.32, .04, 235], [.37, .06, 230]],
-  [1.5, [.37, .055, 195], [.32, .035, 205], [.29, .05, 195], [.25, .042, 200], [.2, .03, 205]],
-  [1.5, [.2, .03, 160], [.25, .045, 158], [.31, .032, 165], [.3, .06, 155], [.37, .05, 152]],
-  [.45, [.37, .055, 110], [.31, .055, 122], [.3, .035, 105], [.26, .04, 126], [.21, .03, 122]],
-  [.35, [.21, .025, 70], [.26, .04, 75], [.29, .03, 60], [.31, .06, 78], [.37, .07, 82]],
-  [.4, [.38, .085, 48], [.32, .085, 40], [.31, .045, 50], [.27, .055, 42], [.22, .035, 45]],
-  [.8, [.21, .05, 20], [.25, .075, 18], [.28, .055, 5], [.3, .105, 24], [.34, .085, 8]],
-  [1.8, [.28, .07, 345], [.22, .045, 340], [.24, .055, 312], [.29, .075, 300], [.34, .08, 288]]];
+  [.5, [.29, .014, 240], [.23, .01, 250], [.17, .006, 260]],
+  [.9, [.21, .045, 345], [.26, .07, 345], [.3, .085, 340], [.27, .08, 328]],
+  [1.8, [.23, .07, 318], [.27, .095, 312], [.31, .115, 306], [.27, .11, 300], [.22, .085, 298]],
+  [1.6, [.2, .075, 288], [.25, .105, 284], [.3, .125, 280], [.27, .11, 274], [.22, .08, 270]],
+  [1.7, [.19, .05, 266], [.23, .075, 264], [.28, .095, 262], [.33, .1, 260], [.28, .075, 256]],
+  [1.6, [.23, .05, 246], [.2, .04, 240], [.26, .06, 238], [.31, .07, 236], [.35, .07, 230]],
+  [1.6, [.33, .058, 215], [.28, .05, 208], [.23, .04, 202], [.2, .035, 195], [.26, .047, 190], [.31, .057, 185]],
+  [1.8, [.34, .065, 172], [.29, .057, 165], [.24, .047, 160], [.2, .037, 158], [.25, .055, 152], [.3, .07, 150], [.34, .075, 148]]];
+const PALETTE = 2;   // goes up when the colors change, so saved picks can be matched to the new ones
 const hueStops = [];   // where each color sits along the slider, 0 to 1
 { let at = 0, w0 = 0; HUES.forEach(([w, ...row]) => row.forEach(([L, C, H]) => { if (hueStops.length) at += (w + w0) / 2; w0 = w; hueStops.push({ at, L, a: C * Math.cos(H * Math.PI / 180), b: C * Math.sin(H * Math.PI / 180) }); })); hueStops.forEach(x => { x.at /= at; }); }
 function hueAt(p){
@@ -1215,12 +1214,19 @@ function hueAt(p){
   return [mix('L'), Math.hypot(a, b), (Math.atan2(b, a) * 180 / Math.PI + 360) % 360];
 }
 const hueHex = rgb => '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
-const HUE0 = hueStops[10].at;   // the closest spot to the original midnight blue
+function hueNear(css){   // the spot on the slider closest to a color
+  const [r, g, b] = [1, 3, 5].map(i => { const v = parseInt(css.slice(i, i + 2), 16) / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+  const l = Math.cbrt(.4122214708 * r + .5363325363 * g + .0514459929 * b), m = Math.cbrt(.2119034982 * r + .6806995451 * g + .1073969566 * b), n = Math.cbrt(.0883024619 * r + .2817188376 * g + .6299787005 * b);
+  const w = [.2104542553 * l + .793617785 * m - .0040720468 * n, 1.9779984951 * l - 2.428592205 * m + .4505937099 * n, .0259040371 * l + .7827717662 * m - .808675766 * n];
+  let best = 0, bd = 9; for (let i = 0; i <= 500; i++){ const [L, C, H] = hueAt(i / 500), d = Math.hypot(L - w[0], C * Math.cos(H * Math.PI / 180) - w[1], C * Math.sin(H * Math.PI / 180) - w[2]); if (d < bd){ bd = d; best = i / 500; } }
+  return best;
+}
+const HUE0 = hueNear('#0b1620');
 function makeTint(p){
   const [L, C, H] = hueAt(p), t = (l, k, d = 0) => hueRGB(l, k, H + d).join(','), x = (l, k, d = 0) => hueHex(hueRGB(l, k, H + d));
   const bg = x(L, C), ink = x(.975, .008), c1 = x(.95, .025), c2 = x(.85, Math.min(.115, .025 + C)), c3 = x(.75, Math.min(.145, .03 + C * 1.4), 20), muted = x(.77, Math.min(.04, C * .7));
   const hi = t(.84, Math.min(.1, .015 + C)), g1 = x(L + .055, C * 1.25), g2 = x(L * .62, C * .7);
-  return { p, bg, v: { '--bg': bg, '--bg3': t(L, C), '--surface-solid': x(L + .055, C * 1.1), '--ink': ink, '--muted': muted, '--accent': c2, '--accent-ink': x(.2, .03),
+  return { p, pal: PALETTE, bg, v: { '--bg': bg, '--bg3': t(L, C), '--surface-solid': x(L + .055, C * 1.1), '--ink': ink, '--muted': muted, '--accent': c2, '--accent-ink': x(.2, .03),
       '--c1': c1, '--c2': c2, '--c3': c3, '--c4': c3, '--t-hi': hi, '--t-mid': t(.64, Math.min(.18, C * 2.2)), '--t-lo': t(.48, C * 1.5), '--t-deep': t(L + .05, C * 1.1), '--t-ink': t(.42, C),
       '--g1': g1, '--g2': g2, '--wm1': c1, '--wm2': c1, '--wm3': c2, '--wm4': c3, '--wm5': c3 },
     art: { a: x(.5, Math.min(.15, C * 1.8)), b: g1, c: g2, ring: hi, ink, soft: muted, name: c2 } };
@@ -1236,11 +1242,7 @@ function hueUI(){
   const p = tint ? tint.p : HUE0, a = $('#setHue');
   $('#hueReset').hidden = !tint; a.value = Math.round(p * 1000); a.style.setProperty('--spot', tint ? tint.bg : '#0b1620');
 }
-if (tint && tint.p == null){   // a color picked on the earlier sliders: move it to the closest one here
-  const o = [.13 + .21 * (tint.s ?? .4), .03 + .095 * (tint.s ?? .4), tint.h], lab = ([L, C, H]) => [L, C * Math.cos(H * Math.PI / 180), C * Math.sin(H * Math.PI / 180)], w = lab(o);
-  let best = 0, bd = 9; for (let i = 0; i <= 300; i++){ const d = Math.hypot(...lab(hueAt(i / 300)).map((v, k) => v - w[k])); if (d < bd){ bd = d; best = i / 300; } }
-  applyTint(best); store.set('tint', tint);
-}
+if (tint && tint.pal !== PALETTE){ applyTint(/^#[0-9a-f]{6}$/.test(tint.bg) ? hueNear(tint.bg) : null); store.set('tint', tint); }   // picked on an earlier slider
 { let wait = 0; const now = () => applyTint($('#setHue').value / 1000);
   $('#setHue').style.setProperty('--track', `linear-gradient(90deg,${hueStops.map(x => `${hueHex(hueRGB(...hueAt(x.at)))} ${(x.at * 100).toFixed(1)}%`)})`);
   $('#setHue').addEventListener('input', () => { cancelAnimationFrame(wait); wait = requestAnimationFrame(now); });

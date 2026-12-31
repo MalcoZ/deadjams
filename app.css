@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.35 */
+/* deadjams styles, version 2026.12.30.36 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -783,3 +783,9 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
 .hue::-moz-range-thumb{width:36px;height:36px;border-radius:50%;border:3px solid #fff;background:var(--spot);box-shadow:0 2px 8px rgba(0,0,0,.45)}
 .hue:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:12px}
 .set-panel,.set-head{background:var(--bg)}
+/* On phones, settings is a full page of its own: no frame, no edges */
+@media (max-width:900px){
+  .settings{display:block;padding:env(safe-area-inset-top,0px) 0 0;background:var(--bg)}
+  .set-scrim{display:none}
+  .set-panel{width:100%;max-width:none;height:100%;max-height:none;border-radius:0;padding:8px 20px calc(28px + env(safe-area-inset-bottom,0px))}
+}
