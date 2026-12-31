@@ -1,7 +1,7 @@
-/* deadjams styles, version 2026.12.30.37 */
+/* deadjams styles, version 2026.12.30.38 */
 :root{
   color-scheme: dark;
-  --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
+  --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#fdf5ec; --muted:#90a8b8;
   --line:rgba(var(--t-hi),.14); --accent:#a9d8f5; --accent-soft:rgba(var(--t-mid),.16); --accent-ink:#0b1620; --teal:#6ee0d2; --gold:#f0c674;
   --c1:#e6f6ff; --c2:#a9d8f5; --c3:#8fb0ff; --c4:#8fb0ff;
   --t-hi:169,216,245; --t-mid:169,216,245; --t-lo:72,99,119; --t-deep:19,36,51; --t-ink:51,71,85;

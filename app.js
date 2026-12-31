@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.37 */
-const APP_VERSION = '2026.12.30.37';
+/* deadjams app, version 2026.12.30.38 */
+const APP_VERSION = '2026.12.30.38';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1184,7 +1184,7 @@ function syncPlay(){
 const artCache = new Map();
 /* ---------- your color: two sliders recolor the whole app ----------
    Everything is worked out from the background in OKLCH, where the same numbers look equally bright in every color, so text stays readable. */
-const ART = { a: '#2f5f80', b: '#132433', c: '#060c12', ring: '169,216,245', ink: '#ecf6fc', soft: '#90a8b8', name: '#a9d8f5' };
+const ART = { a: '#2f5f80', b: '#132433', c: '#060c12', ring: '169,216,245', ink: '#fdf5ec', soft: '#90a8b8', name: '#a9d8f5' };
 let tint = store.get('tint', null); if (tint && !(tint.v && tint.art)) tint = null;
 function hueRGB(L, C, H){   // to 0-255 red, green, blue, easing off the strength until a screen can show it
   for (;; C -= .004){
@@ -1196,7 +1196,7 @@ function hueRGB(L, C, H){   // to 0-255 red, green, blue, easing off the strengt
 }
 // Color slider: plum, purple, blue, teal, green, and nothing warmer. [place on the slider, hue, strength]
 const HUES = [[0, 345, .072], [.1, 318, .088], [.22, 300, .108], [.33, 284, .112], [.43, 270, .104], [.52, 262, .092], [.6, 246, .068], [.68, 236, .066], [.77, 215, .055], [.85, 195, .047], [.93, 168, .058], [1, 149, .067]];
-const PALETTE = 3;   // goes up when the colors change, so saved picks can be matched to the new ones
+const PALETTE = 4;   // goes up when the colors change, so saved picks can be matched to the new ones
 // p is the place on the color slider; s is the shade, from 0 (nearly black) to 1 (bright and rich)
 function hueAt(p, s){
   let k = HUES.findIndex(x => x[0] >= p); if (k < 1) k = 1;
@@ -1214,8 +1214,9 @@ function hueNear(css){   // the spot on the two sliders closest to a color
 }
 const HUE0 = hueNear('#0b1620');
 function makeTint([p, s]){
+  // ink, the main text, is white with a hint of the opposite color
   const [L, C, H] = hueAt(p, s), t = (l, k, d = 0) => hueRGB(l, k, H + d).join(','), x = (l, k, d = 0) => hueHex(hueRGB(l, k, H + d));
-  const bg = x(L, C), ink = x(.975, .008), c1 = x(.95, .025), c2 = x(.85, Math.min(.115, .025 + C)), c3 = x(.75, Math.min(.145, .03 + C * 1.4), 20), muted = x(.77, Math.min(.04, C * .7));
+  const bg = x(L, C), ink = x(.972, .017, 180), c1 = x(.95, .025), c2 = x(.85, Math.min(.115, .025 + C)), c3 = x(.75, Math.min(.145, .03 + C * 1.4), 20), muted = x(.77, Math.min(.04, C * .7));
   const hi = t(.84, Math.min(.1, .015 + C)), g1 = x(L + .055, C * 1.25), g2 = x(L * .62, C * .7);
   return { p, s, pal: PALETTE, bg, v: { '--bg': bg, '--bg3': t(L, C), '--surface-solid': x(L + .055, C * 1.1), '--ink': ink, '--muted': muted, '--accent': c2, '--accent-ink': x(.2, .03),
       '--c1': c1, '--c2': c2, '--c3': c3, '--c4': c3, '--t-hi': hi, '--t-mid': t(.64, Math.min(.18, C * 2.2)), '--t-lo': t(.48, C * 1.5), '--t-deep': t(L + .05, C * 1.1), '--t-ink': t(.42, C),
@@ -1236,7 +1237,7 @@ function hueUI(){
   a.style.setProperty('--spot', hueShow(p)); b.style.setProperty('--spot', at(s));
   b.style.setProperty('--track', `linear-gradient(90deg,${[0, .25, .5, .75, 1].map(at)})`);
 }
-if (tint && tint.pal !== PALETTE){ applyTint(/^#[0-9a-f]{6}$/.test(tint.bg) ? hueNear(tint.bg) : null); store.set('tint', tint); }   // picked on an earlier slider
+if (tint && tint.pal !== PALETTE){ applyTint(tint.pal === 3 ? [tint.p, tint.s] : /^#[0-9a-f]{6}$/.test(tint.bg) ? hueNear(tint.bg) : null); store.set('tint', tint); }   // picked on an earlier slider
 { let wait = 0; const now = () => applyTint([$('#setHue').value / 1000, $('#setShade').value / 100]);
   $('#setHue').style.setProperty('--track', `linear-gradient(90deg,${Array.from({ length: 41 }, (_, i) => hueShow(i / 40))})`);
   ['#setHue', '#setShade'].forEach(id => {
