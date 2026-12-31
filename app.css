@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.33 */
+/* deadjams styles, version 2026.12.30.34 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#ecf6fc; --muted:#90a8b8;
@@ -401,7 +401,7 @@ body.trip-open .word *{animation-play-state:paused!important}
 .settings[hidden]{display:none}
 .set-scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);animation:tfade .25s ease}
 .set-panel{position:relative;width:min(460px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;padding:8px 20px 20px;border-radius:24px;
-  background:var(--surface-solid);border:1px solid var(--line);animation:tin .3s cubic-bezier(.2,.8,.2,1)}
+  background:var(--bg);border:0;animation:tin .3s cubic-bezier(.2,.8,.2,1)}
 .set-head{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-8px;padding:14px 0 10px;background:var(--surface-solid);z-index:1}
 .set-head h2{margin:0;font-size:24px;font-weight:850;letter-spacing:-.03em}
 .set-x{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;border:1px solid var(--line);background:var(--surface2);color:var(--ink)}
