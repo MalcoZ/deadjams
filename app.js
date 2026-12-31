@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.5 */
+/* deadjams app, version 2026.12.31.6 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1354,20 +1354,21 @@ $('#mnext').onclick = () => { next(); haptic(); };
 /* EQ UI */
 function buildEq(){
   $('#presets').innerHTML = Object.keys(PRESETS).map(p => `<button class="chip" data-p="${p}" aria-pressed="${eq.preset === p}">${p}</button>`).join('');
-  $('#bands').insertAdjacentHTML('beforeend', BANDS.map((b, i) => `
-    <label class="band"><input type="range" min="-12" max="12" step="0.5" value="${eq.gains[i]}" data-i="${i}" aria-label="${b.l} hertz"><span>${b.l}</span></label>`).join(''));
+  $('#bands').innerHTML = BANDS.map((b, i) => `<label class="band" data-i="${i}"><output></output><span class="fader"><i></i><b></b></span><span class="hz">${b.l}</span>
+      <input type="range" min="-12" max="12" step="0.5" value="${eq.gains[i]}" data-i="${i}" aria-label="${b.l} hertz"></label>`).join('');
+  eqDraw();
   $('#eqOn').checked = eq.on;
   $('#eqHost2').classList.toggle('off', !eq.on);
   $('#presets').onclick = e => {
     const b = e.target.closest('.chip'); if (!b) return;
     eq.preset = b.dataset.p; eq.gains = PRESETS[eq.preset].slice();
-    document.querySelectorAll('.band input').forEach((inp, i) => inp.value = eq.gains[i]);
+    document.querySelectorAll('.band input').forEach((inp, i) => inp.value = eq.gains[i]); eqDraw();
     document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === b));
     eqSwitch(eq.preset !== 'Flat');
   };
   $('#bands').addEventListener('input', e => {
     const inp = e.target.closest('input'); if (!inp) return;
-    eq.gains[+inp.dataset.i] = +inp.value; eq.preset = 'Custom';
+    eq.gains[+inp.dataset.i] = +inp.value; eq.preset = 'Custom'; eqDraw();
     document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', 'false'));
     if (!eq.on) eqSwitch(true); else saveEq(true);
   });
@@ -1376,7 +1377,23 @@ function buildEq(){
     eq.preset = 'Flat'; document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.p === 'Flat')); eqSwitch(false);
   });
   $('#eqOn').onchange = e => eqSwitch(e.target.checked);
+  // drag anywhere in a band's column. The slider underneath keeps working for keyboards and screen readers
+  let grab = null;
+  const drag = e => {
+    const f = grab.querySelector('.fader').getBoundingClientRect(), inp = grab.querySelector('input'), was = +inp.value;
+    let v = Math.round(Math.max(-12, Math.min(12, 12 - (e.clientY - f.top) / f.height * 24)) * 2) / 2; if (Math.abs(v) < 1) v = 0;   // settles on zero
+    if (v === was) return; inp.value = v; if (!v || Math.abs(v) === 12) haptic(); inp.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const bands = $('#bands');
+  bands.addEventListener('pointerdown', e => { const b = e.target.closest('.band'); if (!b || !eqAvailable) return; e.preventDefault(); grab = b; b.classList.add('held'); try { bands.setPointerCapture(e.pointerId); } catch {} drag(e); });
+  bands.addEventListener('pointermove', e => { if (grab) drag(e); });
+  const drop = () => { if (!grab) return; const b = grab; grab = null; b.classList.remove('held'); b.querySelector('input').dispatchEvent(new Event('change', { bubbles: true })); };
+  bands.addEventListener('pointerup', drop); bands.addEventListener('pointercancel', drop);
+  bands.addEventListener('click', e => e.preventDefault());
   renderEqNote();
+}
+function eqDraw(){
+  document.querySelectorAll('.band').forEach((b, i) => { const v = eq.gains[i]; b.style.setProperty('--v', v / 12); b.querySelector('output').textContent = v ? (v > 0 ? '+' : '−') + Math.abs(v) : ''; });
 }
 // Off, and Flat, take the equalizer out of the path completely, right away
 function eqSwitch(on){ eq.on = on; $('#eqOn').checked = on; $('#eqHost2').classList.toggle('off', !on); saveEq(true); }
@@ -1397,40 +1414,34 @@ function renderEqNote(){
   document.querySelectorAll('.band input, #eqOn, .chip').forEach(i => i.disabled = !eqAvailable);
 }
 let rafId = 0;
+// The meters behind the faders: three to a band, lined up so each fader stands in front of the part of the sound it changes. They follow the
+// sound itself while the EQ is shaping it, and the song's map (bass, mids, highs) when it isn't, since then the sound doesn't pass through the page.
 function drawSpectrum(){
   cancelAnimationFrame(rafId);
-  const cv = $('#specBig'); const c2 = cv.getContext('2d');
-  const cs = getComputedStyle(document.documentElement);
-  const cols = ['--c1', '--c2', '--c3'].map(v => cs.getPropertyValue(v).trim() || '#7a9dff');
-  let data = null, peaks = null;
-  const loop = () => {
-    if ($('#eqFull').hidden){ c2.clearRect(0, 0, cv.width, cv.height); return; }
+  const cv = $('#specBig'), c2 = cv.getContext('2d'), cs = getComputedStyle(document.documentElement);
+  const cols = ['--c3', '--c2', '--c1'].map(v => cs.getPropertyValue(v).trim() || '#7a9dff'), lf = BANDS.map(b => Math.log(b.f));
+  let data = null, now = [], x0 = 0, step = 0, sized = '', last = performance.now();
+  const loop = t => {
+    if ($('#eqFull').hidden) return;
     rafId = requestAnimationFrame(loop);
-    const w = cv.clientWidth * devicePixelRatio, h = cv.clientHeight * devicePixelRatio;
-    if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
+    const w = cv.clientWidth, h = cv.clientHeight, dt = Math.min(.1, Math.max(0, (t || last) - last) / 1000); last = t || last;
+    if (sized !== w + 'x' + h){ sized = w + 'x' + h; cv.width = w; cv.height = h;   // one dot per point is plenty behind frosted glass
+      const r = [...document.querySelectorAll('.band')].map(b => b.getBoundingClientRect()); step = (r[6].left - r[0].left) / 6 / 3; x0 = r[0].left + r[0].width / 2; }
     c2.clearRect(0, 0, w, h);
-    const an = getAn(); if (!an) return;
-    if (!data || data.length !== an.frequencyBinCount){ data = new Uint8Array(an.frequencyBinCount); }
-    an.getByteFrequencyData(data);
-    const bars = 48, nyq = ctx.sampleRate / 2, gap = w / bars * .22, bw = w / bars - gap;
-    if (!peaks) peaks = new Float32Array(bars);
-    const gr = c2.createLinearGradient(0, h, 0, 0); cols.forEach((c, i) => gr.addColorStop(i / 2, c));
-    c2.fillStyle = gr; c2.globalAlpha = .75;
-    for (let i = 0; i < bars; i++){
-      const f0 = 30 * Math.pow(16000 / 30, i / bars), f1 = 30 * Math.pow(16000 / 30, (i + 1) / bars);
-      const a = Math.floor(f0 / nyq * data.length), b = Math.max(a + 1, Math.floor(f1 / nyq * data.length));
-      let m = 0; for (let k = a; k < b; k++) m = Math.max(m, data[k]);
-      const bh = Math.max(4 * devicePixelRatio, (m / 255) * h * (mq.matches ? .55 : .92));
-      const x = i * (bw + gap) + gap / 2;
-      c2.beginPath(); c2.roundRect ? c2.roundRect(x, h - bh, bw, bh, Math.min(bw / 2, 8 * devicePixelRatio)) : c2.rect(x, h - bh, bw, bh); c2.fill();
-      peaks[i] = Math.max(peaks[i] - h * .006, h - bh);   // a falling peak marker on each bar
-      peaks[i] = Math.min(peaks[i], h - bh);
+    const an = getAn(), map = an ? null : !audio.paused || state.casting ? mapBars() : null, from = Math.max(-2, -Math.ceil(x0 / step)), to = Math.min(20, Math.ceil((w - x0) / step));
+    if (an){ if (!data || data.length !== an.frequencyBinCount) data = new Uint8Array(an.frequencyBinCount); an.getByteFrequencyData(data); }
+    const hz = k => { const p = Math.max(-.6, Math.min(6.4, k / 3)), a = Math.max(0, Math.min(5, Math.floor(p))); return Math.exp(lf[a] + (lf[a + 1] - lf[a]) * (p - a)); };
+    const gr = c2.createLinearGradient(0, h, 0, h * .12); cols.forEach((x, i) => gr.addColorStop(i / 2, x)); c2.fillStyle = gr;
+    for (let k = from; k <= to; k++){
+      let v = 0; const p = Math.max(0, Math.min(1, (k / 3 + .4) / 6.8));
+      if (an){ const n = ctx.sampleRate / 2 / data.length, a = Math.max(1, Math.floor(hz(k - .5) / n)), b = Math.max(a + 1, Math.ceil(hz(k + .5) / n)); let m = 0; for (let q = a; q < b; q++) m = Math.max(m, data[q] || 0); v = Math.max(0, Math.min(1, (m / 255 - .3) / .62 + .12 * p)); }
+      else if (map){ const q = p * 2, a = Math.min(1, Math.floor(q)), f = q - a, u = f * f * (3 - 2 * f); v = map[a] + (map[a + 1] - map[a]) * u; }
+      const i = k - from; now[i] = now[i] || 0; now[i] += (v - now[i]) * (1 - Math.exp(-dt / (v > now[i] ? .03 : .16)));
+      const bh = 6 + now[i] * h * .8, bw = step * .72, x = x0 + k * step - bw / 2;
+      c2.beginPath(); c2.roundRect ? c2.roundRect(x, h - bh, bw, bh + 12, bw / 2) : c2.rect(x, h - bh, bw, bh); c2.fill();
     }
-    c2.globalAlpha = .9; c2.fillStyle = cols[2];
-    for (let i = 0; i < bars; i++){ const x = i * (bw + gap) + gap / 2; c2.fillRect(x, peaks[i] - 4 * devicePixelRatio, bw, 3 * devicePixelRatio); }
-    c2.globalAlpha = 1;
   };
-  loop();
+  rafId = requestAnimationFrame(loop);
 }
 
 /* ---------- misc UI ---------- */
