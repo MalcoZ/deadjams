@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.31.3 */
-const APP_VERSION = '2026.12.31.3';
+/* deadjams app, version 2026.12.31.4 */
+const APP_VERSION = '2026.12.31.4';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1283,7 +1283,7 @@ function updateNowPlaying(){
   const q = state.queue; if (!q) return;
   const t = q.tracks[q.index], g = q.show;
   $('#npTitle').textContent = t.title;
-  $('#npSub').textContent = `${fmtNum(g.date)}, ${g.venue}`;
+  $('#npSub').textContent = fmtNum(g.date);
   $('#prev').disabled = false;
   $('#next').disabled = $('#mnext').disabled = $('#shNext').disabled = q.index >= q.tracks.length - 1;
   $('#shDate').textContent = fmtNum(g.date);
