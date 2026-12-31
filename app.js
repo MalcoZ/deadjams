@@ -1,5 +1,4 @@
-/* deadjams app, version 2026.12.31.4 */
-const APP_VERSION = '2026.12.31.4';
+/* deadjams app, version 2026.12.31.5 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -21,7 +20,7 @@ const store = {
 const state = {
   mode: 'year', year: store.get('year', 1977), label: '',
   shows: [], loading: false, error: null,
-  verLen: {}, sort: 'rating', sortAuto: false, song: null, recOpen: false, car: false,
+  verLen: {}, sort: 'rating', song: null, recOpen: false,
   current: null, sourceId: null, meta: null, metaError: null, tab: 'setlist', allReviews: false,
   queue: null
 };
@@ -64,8 +63,6 @@ function parts(d){ const [y, m, dd] = d.slice(0, 10).split('-').map(Number); ret
 function validDate(d){ const p = parts(d); return p.m >= 1 && p.m <= 12 && p.d >= 1; }
 function toDate(d){ const p = parts(d); return new Date(Date.UTC(p.y, p.m - 1, p.d)); }
 function fmt(d, opts){ return validDate(d) ? toDate(d).toLocaleDateString(undefined, { timeZone: 'UTC', ...opts }) : d.slice(0, 10); }
-const fmtLong = d => fmt(d, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-const fmtShort = d => fmt(d, { month: 'short', day: 'numeric' });
 // Dates the way tapers write them: 5/8/77
 const fmtNum = d => validDate(d) ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}/${d.slice(2, 4)}` : d.slice(0, 10);
 const fmtDow = d => validDate(d) ? fmt(d, { weekday: 'short' }) : '';
@@ -168,7 +165,6 @@ function fixText(x){
   if (/Ã.|â€/.test(t)){ try { t = decodeURIComponent(escape(t)); } catch {} }
   return t.replace(/[\u0000-\u001f\u007f\ufffd]/g, '').replace(/\s+/g, ' ').trim();
 }
-const NOT_SONG = /^(tuning|tune ?ups?|crowd( noise)?|audience|intro(duction)?s?|band intro(duction)?s?|banter|stage (banter|announcements?|chatter)|announcements?|applause|dead air|sound ?check|silence|encore break|set ?break|chatter|noodling|feedback|false start|technical difficulties)$/i;
 function cleanTitle(raw){
   let t = fixText(raw)
     .replace(/^\s*(gd\d{2,4}-\d{2}-\d{2}\S*\s*)/i, '')                // file-name prefixes
@@ -288,7 +284,7 @@ async function loadYear(y, keepDetail){
 async function searchSong(q, year = null){
   if ($('#sotdMobile')) $('#sotdMobile').innerHTML = '';
   state.mode = 'song'; state.song = q; state.label = year ? `${q}, ${year}` : q; state.verLen = {}; state.noMatch = {};
-  state.sort = 'rating'; state.sortAuto = true; $('#sort').value = 'rating';
+  state.sort = 'rating'; $('#sort').value = 'rating';
   markDial();
   if (document.body.classList.contains('viewing') && mq.matches) closeDetail();
   const phrase = q.replace(/["\\]/g, '');
@@ -337,7 +333,6 @@ async function loadList(getter, preview){
 function leaveSong(){
   state.song = null; $('#songq').value = '';
   $('#songStats').hidden = true;
-  state.sortAuto = false;
 }
 function visible(){
   let list = state.shows;
@@ -450,7 +445,6 @@ function pumpVersions(){
     clearTimeout(verRender); verRender = setTimeout(() => { if (state.mode === 'song') { const y = getY(); renderList(); setY(y); } }, 600);
   }).catch(() => {}).finally(() => { verBusy--; pumpVersions(); });
 }
-let previewT = 0;
 async function playSavedSong(f){
   if (!f) return;
   const g = f.g;
@@ -625,7 +619,6 @@ function renderDetail(){
   $('#recs').addEventListener('toggle', e => { state.recOpen = e.target.open; });
   el.querySelectorAll('.rec').forEach(b => b.onclick = () => { if (b.dataset.id !== state.sourceId){ state.recOpen = false; loadSource(b.dataset.id); } });
   const pm = $('#playMatch'); if (pm) pm.onclick = () => playFrom(matchI);
-  const an = $('#autoNext'); if (an) an.onchange = () => store.set('autonext', an.checked);
   const pr = $('#mRetry'); if (pr) pr.onclick = () => { metaCache.delete(state.sourceId); loadSource(state.sourceId); };
   $('#playShow').onclick = () => playFrom(0);
   el.querySelectorAll('.tab').forEach(b => b.onclick = () => { state.tab = b.dataset.tab; renderDetail(); });
@@ -710,7 +703,7 @@ function tabBody(m, playingThis){
 // Desktop: hand off to the preloaded next song a hair before this one ends, for gapless segues
 function gaplessWatch(){
   requestAnimationFrame(gaplessWatch);
-  const q = state.queue; if (!q || audio.paused || !spare || q.songRun || q.preview || state.remote) return;
+  const q = state.queue; if (!q || audio.paused || !spare || state.remote) return;
   const n = q.tracks[q.index + 1]; if (!n || spare.url !== n.url) return;
   const left = audio.duration - audio.currentTime;
   if (isFinite(left) && left <= .045 && spare.el.readyState >= 3) loadTrack(q.index + 1);
@@ -823,7 +816,7 @@ const eqPhone = IOS && 'audioSession' in navigator && iosVer >= 17.05;
 if (IOS && !store.get('eqPhone', false)){ eq.on = false; eq.gains = PRESETS.Flat.slice(); eq.preset = 'Flat'; }   // nothing set before this existed kicks in by surprise
 if (eq.gains.every(g => !g)) eq.on = false;   // Flat is Off
 let eqRest = false, eqFails = 0, backup = null;
-const wantRouted = () => corsMode && eqAvailable && !state.car && !state.remote && !state.casting && (!IOS || (eqPhone && !eqRest && eq.on && (eqActive() || !!audio.routed)));
+const wantRouted = () => corsMode && eqAvailable && !state.remote && !state.casting && (!IOS || (eqPhone && !eqRest && eq.on && (eqActive() || !!audio.routed)));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
 let pendingSwap = false, pendingUnroute = false;
 function tripIsOpen(){ try { return trip.open; } catch { return false; } }
@@ -1065,16 +1058,16 @@ async function onAudioError(e){
   else { toast("Playback stopped: archive.org didn't return this track. Try another recording of the show."); syncPlay(); }
 }
 
-function playFrom(i, songRun = false){
+function playFrom(i){
   const m = state.meta; if (!m || !m.tracks.length) return;
-  state.queue = { id: m.id, tracks: m.tracks, show: state.current, index: i, songRun: songRun && !!state.song };
+  state.queue = { id: m.id, tracks: m.tracks, show: state.current, index: i };
   loadTrack(i);
 }
 // The next track loads quietly in a spare player, then takes over the moment the current one ends.
 let spare = null;
 function bufferNext(){
   const q = state.queue; if (!q || IOS || state.remote) return;
-  const n = q.songRun ? null : q.tracks[q.index + 1];
+  const n = q.tracks[q.index + 1];
   if (!n){ if (spare){ spare.el.removeAttribute('src'); spare = null; } return; }
   if (spare && spare.url === n.url) return;
   const el = createAudio(wantRouted());
@@ -1114,8 +1107,8 @@ function loadTrack(i){
   else { try { audio.currentTime = 0; } catch {} }
   audio.play().catch(() => syncPlay());
   q.buffered = false; state.started = false; setLoading(true);
-  if (!q.preview){ if (q.histFor !== keyOf(q.show)){ q.histFor = keyOf(q.show); addHistory(q); } }
-  if (!q.preview) store.set('resume', { g: gmin(q.show), id: q.id, index: i, t: 0 });
+  if (q.histFor !== keyOf(q.show)){ q.histFor = keyOf(q.show); addHistory(q); }
+  store.set('resume', { g: gmin(q.show), id: q.id, index: i, t: 0 });
   if (i > 0 && q.tracks[i - 1].segue && tripIsOpen()) segueShift();
   ['#play', '#mplay', '#seek', '#shPlay', '#shSeek', '#back15', '#fwd15'].forEach(s => $(s).disabled = false);
   updateNowPlaying();
@@ -1137,13 +1130,12 @@ function prev(){ const q = state.queue; if (!q) return;
 
 function onEnded(){
   const q = state.queue; if (!q) return;
-  if (q.songRun) return continueToNextShow(true);
-  if (q.index < q.tracks.length - 1) loadTrack(q.index + 1); else continueToNextShow(false);
+  if (q.index < q.tracks.length - 1) loadTrack(q.index + 1); else continueToNextShow();
 }
 // Keep the music going: the next show in your list, or in a song search, the next show's version of that song.
-async function continueToNextShow(songRun){
+async function continueToNextShow(){
   const q = state.queue; if (!q) return;
-  if (!store.get('autonext', true) && !state.car){ syncPlay(); return; }
+  if (!store.get('autonext', true)){ syncPlay(); return; }
   const list = state.shows.length ? visible() : [];
   const i = list.findIndex(g => keyOf(g) === keyOf(q.show));
   const g = i >= 0 ? list[i + 1] : list.find(x => x.date > q.show.date);
@@ -1153,11 +1145,9 @@ async function continueToNextShow(songRun){
     let m = metaCache.get(id);
     if (!m) m = await fetchMeta(id);
     if (!m.tracks.length) throw new Error('no audio');
-    let start = 0;
-    if (songRun){ start = matchIndex(m); if (start < 0){ state.queue = { ...q, show: g }; return continueToNextShow(true); } }
-    state.queue = { id, tracks: m.tracks, show: g, index: start, songRun };
+    state.queue = { id, tracks: m.tracks, show: g, index: 0 };
     toast(`Up next: ${fmtNum(g.date)}, ${g.venue}`);
-    loadTrack(start);
+    loadTrack(0);
   } catch (e) { toast("The next show didn't load from archive.org."); }
 }
 const PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M6 5h4v14H6zm8 0h4v14h-4z"/>';
@@ -1307,7 +1297,7 @@ if ('mediaSession' in navigator){
   const ms = navigator.mediaSession;
   ms.setActionHandler('play', () => audio.play());
   ms.setActionHandler('pause', () => audio.pause());
-  ms.setActionHandler('nexttrack', () => { const q = state.queue; if (q && q.index >= q.tracks.length - 1) continueToNextShow(false); else next(); });
+  ms.setActionHandler('nexttrack', () => { const q = state.queue; if (q && q.index >= q.tracks.length - 1) continueToNextShow(); else next(); });
   ms.setActionHandler('previoustrack', prev);
   try { ms.setActionHandler('seekto', d => { audio.currentTime = d.seekTime; }); } catch {}
 }
@@ -1391,7 +1381,6 @@ function buildEq(){
 // Off, and Flat, take the equalizer out of the path completely, right away
 function eqSwitch(on){ eq.on = on; $('#eqOn').checked = on; $('#eqHost2').classList.toggle('off', !on); saveEq(true); }
 function saveEq(byHand){ if (byHand && IOS){ store.set('eqPhone', true); if (eqRest){ eqRest = false; renderEqNote(); } } store.set('eq', eq); applyEq(); if (state.queue) ensureGraph(); const v = $('#setEqVal'); if (v) v.textContent = !eq.on ? 'Off' : eq.gains.every(g => !g) ? 'Flat' : eq.preset; }
-function toggleEq(force){ if (force === false) closeEqFull(); else openEqFull(); }
 function renderEqNote(){
   if (IOS){
     const row = $('#setEq').closest('.set-group'); row.hidden = !eqPhone; if (!eqPhone) return;
@@ -1448,7 +1437,6 @@ function drawSpectrum(){
 let toastT;
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4200); }
 $('#sort').onchange = e => { state.sort = e.target.value; renderList(); };
-$('#sort').addEventListener('change', () => { state.sortAuto = false; });
 const SONGS = ["Alabama Getaway","Althea","Attics of My Life","Bertha","Big River","Bird Song","Black Peter","Black-Throated Wind","Box of Rain","Brokedown Palace","Brown-Eyed Women","Candyman","Casey Jones","Cassidy","China Cat Sunflower","China Doll","Cold Rain and Snow","Comes a Time","Cosmic Charlie","Crazy Fingers","Cumberland Blues","Dancing in the Street","Dark Star","Days Between","Deal","Dear Mr. Fantasy","Dire Wolf","Drums","Estimated Prophet","Eyes of the World","Fire on the Mountain","Foolish Heart","Franklin's Tower","Friend of the Devil","Good Lovin'","Greatest Story Ever Told","Hell in a Bucket","Help on the Way","He's Gone","Here Comes Sunshine","High Time","I Know You Rider","It Must Have Been the Roses","Jack Straw","Jack-A-Roe","Lazy Lightning","Let It Grow","Looks Like Rain","Loser","Lost Sailor","Me and My Uncle","Mississippi Half-Step Uptown Toodeloo","Morning Dew","New Speedway Boogie","Not Fade Away","One More Saturday Night","Playing in the Band","Ramble On Rose","Row Jimmy","Saint of Circumstance","Samson and Delilah","Scarlet Begonias","Shakedown Street","Ship of Fools","Slipknot!","Space","Stagger Lee","St. Stephen","Stella Blue","Sugar Magnolia","Sugaree","Sunshine Daydream","Supplication","Tennessee Jed","Terrapin Station","The Eleven","The Music Never Stopped","The Other One","The Wheel","They Love Each Other","Throwing Stones","Touch of Grey","Truckin'","Uncle John's Band","Viola Lee Blues","Wharf Rat","Weather Report Suite","West L.A. Fadeaway","Women Are Smarter"];
 $('#songs').innerHTML = SONGS.map(t => `<option value="${esc(t)}">`).join('');
 let lastSong = { q: '', t: 0 };
@@ -3276,7 +3264,7 @@ let shutDown = false;
 addEventListener('pagehide', () => {
   shutDown = state.closing = true;
   const q = state.queue;
-  if (q && !q.preview && !state.casting && audio.currentTime > 1) store.set('resume', { g: gmin(q.show), id: q.id, index: q.index, t: audio.currentTime });
+  if (q && !state.casting && audio.currentTime > 1) store.set('resume', { g: gmin(q.show), id: q.id, index: q.index, t: audio.currentTime });
   [audio, spare && spare.el, twin.el].forEach(a => { if (a) try { a.pause(); a.removeAttribute('src'); a.load(); } catch {} });
   if (!danceWanted()) aheadStop();
   if (ctx) try { ctx.suspend(); } catch {}
