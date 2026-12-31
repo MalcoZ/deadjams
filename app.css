@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.30.40 */
+/* deadjams styles, version 2026.12.30.41 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#fdf5ec; --muted:#90a8b8;
@@ -63,6 +63,9 @@ body.playing .top.shrunk .word .fw{animation-name:foot-lift-b}
   88%{scale:1.0 1.0;rotate:0.0deg;animation-timing-function:ease-in-out}
   100%{scale:1.0 1.0;rotate:0.0deg;animation-timing-function:linear}
 }
+/* following the song: hops come from app.js, one per beat */
+body.playing.beat .top .word .fw{animation:none}
+body.playing.beat .word .foot,body.playing.beat .word .jbody,body.playing.beat .word .jdot{animation:jdrift 6.5s ease-in-out infinite alternate}
 @media (prefers-reduced-motion: reduce){body.playing .word .fw,body.playing .word .foot,body.playing .word .jbody,body.playing .word .jdot,body.playing .top.shrunk .word .fw{animation:none}}
 .home{display:inline-block;text-decoration:none;color:inherit;border-radius:10px}
 .wordmark{margin:0;line-height:0}

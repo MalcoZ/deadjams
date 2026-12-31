@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.40 */
-const APP_VERSION = '2026.12.30.40';
+/* deadjams app, version 2026.12.30.41 */
+const APP_VERSION = '2026.12.30.41';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -3093,9 +3093,41 @@ setInterval(() => {
   if (++listenSec % 60 === 0){ const q = state.queue; track('listen_minute', { song: q.tracks[q.index].title, ...showParams(q.show), trip_out: trip.open ? 1 : 0 }); }
 }, 1000);
 
+/* ---------- the j follows the song (Settings, off to begin with) ----------
+   Uses the same small beat map as Trip out. Hops are started a little early so the foot lands on the beat. Loud passages get a full
+   dance, quiet ones a smaller one, and stretches with no clear beat get a soft steady sway. Without a map, the plain CSS dance carries on. */
+const LAND = .36, HOPS = 520;   // seconds from the start of a hop to the foot landing; length of a hop in ms
+const danceWanted = () => { const n = navigator.connection; return store.get('beatj', false) && !reduceMotion && !document.hidden && document.body.classList.contains('playing') && !(n && (n.saveData || n.type === 'cellular')); };
+function jHop(a){
+  const small = $('.top').classList.contains('shrunk'), d = v => (v * a).toFixed(2) + 'deg', z = (x, y) => `${(1 + x * a).toFixed(4)} ${(1 + y * a).toFixed(4)}`, o = { duration: HOPS };
+  const E = ['ease-out', 'ease-in-out', 'ease-out', 'ease-in', 'ease-out', 'ease-out', 'ease-in-out', 'linear'], T = [0, .12, .42, .56, .7, .78, .88, 1], lift = small ? 23 : 19;
+  const go = (el, key, vals) => el.animate(vals.map((v, i) => ({ offset: T[i], easing: E[i], [key]: v })), o);
+  wordLayers.forEach(L => {
+    go(L.fw, 'rotate', [0, -3, lift, lift * .9, 0, -2.2, .4, 0].map(d));
+    go(L.foot, 'scale', [z(0, 0), z(.022, -.03), z(-.03, .037), z(-.022, .03), z(.075, -.105), z(-.022, .022), z(.007, -.007), z(0, 0)]);
+    [L.body, L.dot].forEach(el => { go(el, 'rotate', [0, 0, 2.2, 1.9, -.5, 0, 0, 0].map(d)); go(el, 'scale', [z(0, 0), z(0, -.015), z(0, .011), z(0, .009), z(.015, -.03), z(0, .007), z(0, 0), z(0, 0)]); });
+    go(L.dot, 'translate', [0, .02, -.075, -.066, .012, 0, 0, 0].map(v => `0 ${(v * a).toFixed(4)}em`));
+  });
+}
+let jLast = -9, jSong = null, jWait = 0;
+setInterval(() => {
+  const e = danceWanted() && !tripIsOpen() ? nowPulse() : null, on = !!(e && e.n > 0 && !e.failed);
+  document.body.classList.toggle('beat', on);
+  if (!on || jWait) return;
+  const t = playTime(), key = pulseKey(state.queue.tracks[state.queue.index]);
+  if (key !== jSong || t < jLast - 1.5 || t > jLast + 4){ jSong = key; jLast = t; }
+  let hit = 0;   // the next beat far enough away to jump for
+  for (let i = Math.ceil(Math.max(t + LAND, jLast + .4) * e.sps), end = Math.min(e.n, (t + 1.7) * e.sps); i < end; i++) if (e.d[i * 4 + 3] & 1){ hit = i / e.sps; break; }
+  const at = hit || Math.max(jLast + .62, t + LAND), wait = at - LAND - t; if (wait > .14) return;   // look again nearer the time
+  // how much is going on around then: bass and mids, plus how many beats and notes land
+  let lv = 0, busy = 0, n = 0; for (let i = Math.max(0, Math.floor((at - 1.2) * e.sps)), end = Math.min(e.n, (at + 1.2) * e.sps); i < end; i++){ lv += (e.d[i * 4] + e.d[i * 4 + 1]) / 510; if (e.d[i * 4 + 3]) busy++; n++; }
+  const loud = n ? Math.min(1, .75 * lv / n / .5 + .25 * busy / 9) : .4, a = (.3 + .8 * loud) * (hit ? 1 : .6);
+  jLast = at; jWait = setTimeout(() => { jWait = 0; if (document.body.classList.contains('beat')) jHop(a); }, Math.max(0, wait * 1000));
+}, 60);
+
 /* ---------- the song's pulse ----------
    Trip out follows the recording itself, not the sound coming out, so volume and the equalizer make no difference. Our helper listens to the song and sends back just its beats and levels
-   (api/pulse.mjs): about 10 KB a minute. The phone never downloads or decodes the song a second time. Only asked for while Trip out is open. */
+   (api/pulse.mjs): about 10 KB a minute. The phone never downloads or decodes the song a second time. Only asked for while Trip out is open or the j is following the song. */
 const playTime = () => state.casting && remotePlayer ? remotePlayer.currentTime : audio.currentTime;
 const pulses = new Map();   // the last few songs, by address
 function pulseKey(tr){
@@ -3104,7 +3136,7 @@ function pulseKey(tr){
   return tr.pk;
 }
 const nowPulse = () => { const q = state.queue; return q ? pulses.get(pulseKey(q.tracks[q.index])) || null : null; };
-const aheadWanted = () => !!(state.queue && tripIsOpen());
+const aheadWanted = () => !!(state.queue && (tripIsOpen() || danceWanted()));
 const pulseOk = () => { const q = state.queue, k = q && pulseKey(q.tracks[q.index]), e = pulses.get(k); return !!k && !(e && e.failed); };
 const aheadReady = () => { const e = nowPulse(); return !!e && e.n > 0 && playTime() * e.sps < e.n; };
 async function hearSong(key){
@@ -3155,6 +3187,8 @@ $('#appVersion').onclick = () => {
   try { if (window.gtag) window.gtag('consent', 'update', { analytics_storage: off ? 'denied' : 'granted' }); } catch {}
   toast(off ? 'This device is no longer counted in analytics' : 'This device is counted in analytics again'); haptic();
 };
+$('#setBeat').checked = store.get('beatj', false);
+$('#setBeat').onchange = e => { store.set('beatj', e.target.checked); haptic(); };
 $('#setCalm').checked = store.get('calm', false);
 $('#setCalm').onchange = e => store.set('calm', e.target.checked);
 
@@ -3168,7 +3202,7 @@ addEventListener('pagehide', () => {
   const q = state.queue;
   if (q && !q.preview && !state.casting && audio.currentTime > 1) store.set('resume', { g: gmin(q.show), id: q.id, index: q.index, t: audio.currentTime });
   [audio, spare && spare.el, twin.el].forEach(a => { if (a) try { a.pause(); a.removeAttribute('src'); a.load(); } catch {} });
-  aheadStop();
+  if (!danceWanted()) aheadStop();
   if (ctx) try { ctx.suspend(); } catch {}
   if ('mediaSession' in navigator) try { navigator.mediaSession.playbackState = 'none'; navigator.mediaSession.metadata = null; } catch {}
 });
