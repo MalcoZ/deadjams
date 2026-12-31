@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.31.1 */
-const APP_VERSION = '2026.12.31.1';
+/* deadjams app, version 2026.12.31.2 */
+const APP_VERSION = '2026.12.31.2';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -696,24 +696,10 @@ function tabBody(m, playingThis){
     }).join('')}</ol>${total ? `<p class="total">${m.tracks.length} tracks, ${clock(total)} total</p>` : ''}`;
   }
   if (!m.reviews.length) return '<p style="color:var(--muted)">No one has reviewed this recording yet.</p>';
-  prepTracks(m);
-  const useful = r => (+r.stars || 0) * 2 + Math.min(String(r.reviewbody || '').length, 1500) / 300;
-  const ranked = m.reviews.slice().sort((a, b) => useful(b) - useful(a));
-  const names = [...new Set(m.tracks.map(t => t.title))].filter(n => norm(n).length > 3);
-  const hls = [];
-  for (const r of ranked){
-    const sents = htmlToText(r.reviewbody).replace(/\s+/g, ' ').split(/(?<=[.!?])\s+/);
-    for (const sn of sents){
-      if (sn.length < 25 || sn.length > 220) continue;
-      const hit = names.find(n => norm(sn).includes(norm(n)));
-      if (hit){ hls.push({ sn, hit, who: r.reviewer || 'A listener' }); break; }
-    }
-    if (hls.length >= 4) break;
-  }
-  const bold = (sn, hit) => { const i = sn.toLowerCase().indexOf(hit.toLowerCase()); return i < 0 ? esc(sn) : esc(sn.slice(0, i)) + '<b>' + esc(sn.slice(i, i + hit.length)) + '</b>' + esc(sn.slice(i + hit.length)); };
-  const hlHTML = hls.length ? `<p class="rev-k">Highlights</p>${hls.map(h => `<div class="hl"><p>${bold(h.sn, h.hit)}</p><small>${esc(h.who)}</small></div>`).join('')}<p class="rev-k" style="margin-top:22px">Most helpful first</p>` : '';
+  // archive.org has no likes or votes, so: most stars first, and among those the ones with the most to say
+  const said = r => Math.min(String(r.reviewbody || '').length, 1500), ranked = m.reviews.slice().sort((a, b) => (+b.stars || 0) - (+a.stars || 0) || said(b) - said(a));
   const list = state.allReviews ? ranked : ranked.slice(0, 5);
-  return hlHTML + list.map(r => `<article class="review">
+  return list.map(r => `<article class="review">
       ${starHTML(+r.stars || 0)}
       <h4>${esc(r.reviewtitle || 'Untitled review')}</h4>
       <p>${esc(htmlToText(r.reviewbody))}</p>
@@ -2064,18 +2050,21 @@ function makeTarget(w, h, type = texType){
 // Photos for the visuals, all from Wikimedia Commons under licenses that allow changes. Only ones where you can clearly see people.
 // views: where to look in the photo (across, down, zoom, how often), since a phone shows only about a third of a wide picture at a time.
 const PHOTOS = [
-  { url: 'photos/band-1970.jpg?v=1', title: 'The Grateful Dead, 1970', artist: 'Herb Greene', license: 'Public domain', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_(1970)_(high_quality).png', views: [[.51, .5, 1], [.22, .55, 1.15], [.8, .5, 1]] },
-  { url: 'photos/warfield-1.jpg?v=1', title: 'The Warfield, 10/9/80, photo 1', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-01.jpg', views: [[.17, .5, 1, 2], [.17, .72, 1.45, 2], [.57, .6, 1.1], [.78, .45, 1.15], [.35, .3, 1.5, .2]] },
-  { url: 'photos/warfield-3.jpg?v=1', title: 'The Warfield, 10/9/80, photo 2', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-03.jpg', views: [[.19, .45, 1.15], [.77, .5, 1.15], [.47, .42, 1.2, .2]] },
-  { url: 'photos/newhaven-1980.jpg?v=1', title: 'Jerry Garcia, New Haven, 5/10/80', artist: 'Carl Lender (cropped)', license: 'CC BY 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_-_Jerry_Garcia.jpg', views: [[.48, .5, 1, 2], [.52, .25, 1.4, 2]] },
-  { url: 'photos/kinetic-1969.jpg?v=1', title: 'Kinetic Playground, 7/5/69', artist: 'Lvaughn7', license: 'CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Kinetic_Playground.jpg', views: [[.5, .4, 1.1, 2], [.85, .3, 1.4, 2], [.8, .4, 1.1]] },
+  { url: 'photos/band-1970.jpg?v=1', title: 'The Grateful Dead, 1970', artist: 'Herb Greene', license: 'Public domain', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_(1970)_(high_quality).png', views: [[.51, .5, 1, 3], [.22, .55, 1.15, 3], [.8, .5, 1, 3]] },
+  { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg/960px-Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg', title: 'Red Rocks Amphitheatre, 8/11/87', artist: 'Mark L. Knowles', license: 'CC BY-SA 3.0', page: 'https://commons.wikimedia.org/wiki/File:Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg', views: [[.43, .8, 1.55, 3], [.5, .7, 1.12, 3], [.68, .8, 1.5, 2]] },
+  { url: 'photos/warfield-1.jpg?v=1', title: 'The Warfield, 10/9/80, photo 1', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-01.jpg', views: [[.17, .5, 1, 1], [.17, .72, 1.45, 1], [.57, .6, 1.1, .5], [.78, .45, 1.15, .5], [.35, .3, 1.5, .1]] },
+  { url: 'photos/warfield-3.jpg?v=1', title: 'The Warfield, 10/9/80, photo 2', artist: 'Chris Stone, gratefulphoto.com', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Warfield-03.jpg', views: [[.19, .45, 1.15, .5], [.77, .5, 1.15, .5], [.47, .42, 1.2, .1]] },
+  { url: 'photos/newhaven-1980.jpg?v=1', title: 'Jerry Garcia, New Haven, 5/10/80', artist: 'Carl Lender (cropped)', license: 'CC BY 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_-_Jerry_Garcia.jpg', views: [[.48, .5, 1, 1], [.52, .25, 1.4, 1]] },
+  { url: 'photos/kinetic-1969.jpg?v=1', title: 'Kinetic Playground, 7/5/69', artist: 'Lvaughn7', license: 'CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_at_the_Kinetic_Playground.jpg', views: [[.5, .4, 1.1, 1], [.85, .3, 1.4, 1], [.8, .4, 1.1, .5]] },
 ];
 let photoDeck = [], photoLast = null, photoFails = 0;
-// Every view gets a turn, in random order, before any comes back: favorites (2) twice a round, rare ones (.2) about one round in five.
+// Every view gets a turn, in random order, before any comes back: favorites (3) three times a round, rare ones (.1) about one round in ten.
 // The same photo rarely comes up twice in a row.
 function dealPhoto(){
   if (!photoDeck.length) photoDeck = PHOTOS.flatMap(p => p.views.flatMap(view => { const n = view[3] || 1; return Array.from({ length: n < 1 ? +(Math.random() < n) : n }, () => ({ p, view, r: Math.random() })); })).sort((a, b) => a.r - b.r);
-  let i = photoDeck.findIndex(x => x.p !== photoLast); if (i < 0) i = 0;
+  // if one photo is about to outnumber the rest of the round, it goes next, so repeats don't pile up at the end
+  const left = new Map(); photoDeck.forEach(x => left.set(x.p, (left.get(x.p) || 0) + 1));
+  let i = photoDeck.findIndex(x => x.p !== photoLast && left.get(x.p) * 2 > photoDeck.length); if (i < 0) i = photoDeck.findIndex(x => x.p !== photoLast); if (i < 0) i = 0;
   const x = photoDeck.splice(i, 1)[0]; photoLast = x.p; return x;
 }
 function nextPhoto(){
@@ -2428,9 +2417,9 @@ function tripLoop(now){
   // photos drift in, linger, and drift out again
   let imgAmt = 0;
   if (trip.img && trip.photos){
-    if (!trip.imgNext) trip.imgNext = now / 1000 + rand(4, 8);
+    if (!trip.imgNext) trip.imgNext = now / 1000 + rand(7, 13);
     const e = now / 1000 - trip.imgNext;
-    if (e > 13){ trip.imgNext = now / 1000 + rand(6.5, 12.5); nextPhoto(); }   // a different photo next time, about every 22 seconds
+    if (e > 13){ trip.imgNext = now / 1000 + rand(18, 31); nextPhoto(); }   // a different photo next time, about every 38 seconds
     else if (e > 0) imgAmt = smooth3(clamp01(Math.min(e, 13 - e) / 3.5)) * .85;
   }
   bindTex(3, trip.img ? trip.img.tex : bloom.tex); P.i('uImg', 3); P.f('uImgAmt', imgAmt); P.f('uImgAsp', trip.img ? trip.img.asp : 1);
@@ -2923,14 +2912,32 @@ window.relayoutWord = () => requestAnimationFrame(() => wordLayouts.forEach(f =>
 // The j dances while music plays (CSS, keyed off body.playing). Nothing listens for beats.
 const tbuf = new Uint8Array(1024);
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// the playing bars beside the song follow its low, middle, and high frequencies when the sound runs through the page
+// the playing bars beside the song follow its low, middle, and high frequencies: from the sound itself where it runs through the page,
+// otherwise (iPhones, speakers) from the song's map, which already holds those three levels for every 1/43 of a second
+const barLo = [.5, .5, .5], barHi = [.5, .5, .5], barNow = [0, 0, 0]; let barAt = 0;
+function mapBars(){
+  const e = nowPulse(), t = songTime(), i = e ? Math.floor((t + .03) * e.sps) : -1; if (i < 0 || i >= e.n || reduceMotion) return null;
+  const now = performance.now(), dt = Math.min(.1, (now - barAt) / 1000); barAt = now;
+  const full = e.bt ? .5 + .5 * e.bt.full(Math.min(i, e.bt.n - 1)) : 1;   // smaller all round when the band is quiet
+  for (let k = 0; k < 3; k++){
+    const v = Math.max(e.d[i * 4 + k], i ? e.d[i * 4 - 4 + k] * .8 : 0) / 255;
+    barHi[k] = Math.max(v, barHi[k] - dt * .06); barLo[k] = Math.min(v, barLo[k] + dt * .06);   // stretch between its recent softest and loudest, so every bar really moves
+    const x = Math.max(0, Math.min(1, (v - barLo[k]) / Math.max(.18, barHi[k] - barLo[k]))) * full;
+    barNow[k] += (x - barNow[k]) * (1 - Math.exp(-dt / (x > barNow[k] ? .025 : .11)));   // up at once, down a little slower
+  }
+  return barNow;
+}
 function barsLoop(){
   requestAnimationFrame(barsLoop);
   if (document.hidden || trip.open) return;
   const barsEl = document.querySelectorAll('.trk.playing .eqbars');
   if (!barsEl.length) return;
   const an = getAn();
-  if (!an){ barsEl.forEach(el => { el.classList.remove('vol'); [...el.children].forEach(bar => bar.style.height = ''); }); return; }
+  if (!an){
+    const lv = mapBars();
+    barsEl.forEach(el => { el.classList.toggle('vol', !!lv); el.classList.toggle('map', !!lv); [...el.children].forEach((bar, k) => { bar.style.height = ''; bar.style.transform = lv ? `scaleY(${(.14 + .86 * lv[k]).toFixed(3)})` : ''; }); });
+    return;
+  }
   an.getByteFrequencyData(tbuf);
   const hz0 = ctx.sampleRate / 2 / tbuf.length;
   const lvl = [[40, 250], [250, 2000], [2000, 8000]].map(([f0, f1]) => { const a0 = Math.max(1, Math.floor(f0 / hz0)), a1 = Math.ceil(f1 / hz0); let m = 0; for (let k = a0; k <= a1; k++) m += tbuf[k]; return m / ((a1 - a0 + 1) * 255); });
@@ -3163,7 +3170,7 @@ setInterval(() => {
   const e = danceWanted() && !tripIsOpen() ? nowPulse() : null, q = state.queue, bt = e && e.n > 0 && !e.failed ? songBeats(e, q.id) : null;
   document.body.classList.toggle('beat', !!bt);
   if (!bt || jWait) return;
-  const t = playTime(), key = pulseKey(q.tracks[q.index]), B = bt.beats, sps = e.sps;
+  const t = songTime(), key = pulseKey(q.tracks[q.index]), B = bt.beats, sps = e.sps;
   if (key !== jSong || t < jLast - 1.5 || t > jLast + 4){ jSong = key; jLast = t; }
   let lo = 0, hi = B.length; const from = Math.max(t + .3, jLast + .3) * sps; while (lo < hi){ const m = (lo + hi) >> 1; if (B[m] < from) lo = m + 1; else hi = m; }
   const now = Math.round(t * sps), full = bt.full(now), gap = (B[lo + 1] - B[lo]) / sps || .55;
@@ -3179,6 +3186,13 @@ setInterval(() => {
    Trip out follows the recording itself, not the sound coming out, so volume and the equalizer make no difference. Our helper listens to the song and sends back just its beats and levels
    (api/pulse.mjs): about 10 KB a minute. The phone never downloads or decodes the song a second time. Asked for while a song plays with the app on screen. */
 const playTime = () => state.casting && remotePlayer ? remotePlayer.currentTime : audio.currentTime;
+// Players only report their time now and then, so this fills in the moments between
+const sung = { ct: -1, c: 0, at: 0 };
+function songTime(){
+  const ct = playTime(), now = performance.now() / 1000, guess = sung.c + Math.min(.6, now - sung.at);
+  if (ct === sung.ct) return audio.paused && !state.casting ? ct : guess;
+  const off = ct - guess; sung.c = Math.abs(off) > .15 ? ct : guess + off * .25; sung.ct = ct; sung.at = now; return sung.c;
+}
 const pulses = new Map();   // the last few songs, by address
 function pulseKey(tr){
   if (!tr) return null;

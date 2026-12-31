@@ -67,7 +67,7 @@ function slimShow(d){
   const fmt = ['VBR MP3', 'MP3', '128Kbps MP3', '64Kbps MP3', 'Ogg Vorbis'].find(p => d.files.some(f => f.format === p));
   const by = new Map(d.files.map(f => [f.name, f])), m = d.metadata, md = {};
   ['date', 'source', 'lineage', 'taper', 'transferer', 'addeddate', 'notes', 'description'].forEach(k => { if (m[k]) md[k] = m[k]; });
-  const rev = (d.reviews || []).slice().sort((a, b) => useful(b) - useful(a));
+  const said = r => Math.min(String(r.reviewbody || '').length, 1500), rev = (d.reviews || []).slice().sort((a, b) => (+b.stars || 0) - (+a.stars || 0) || said(b) - said(a));   // same order as the app
   return {
     server: d.server || d.d1, dir: d.dir, metadata: md, reviewCount: rev.length,
     files: d.files.filter(f => f.format === fmt).map(f => { const o = by.get(f.original) || {}; return { name: f.name, format: f.format, track: f.track, title: f.title || o.title, length: f.length || o.length }; }),
