@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.22 */
-const APP_VERSION = '2026.12.30.22';
+/* deadjams app, version 2026.12.30.23 */
+const APP_VERSION = '2026.12.30.23';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1998,12 +1998,21 @@ function makeTarget(w, h, type = texType){
 // (no NonCommercial or NoDerivatives), with album covers, posters and logos left out. Ranked, top 20 kept.
 const PHOTO_FALLBACK = [{ url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Grateful_Dead_(1970).png?width=1280', title: 'The Grateful Dead, 1970',
   artist: 'Herb Greene', license: 'Public domain', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_(1970).png' }];
+const CROWD = [
+  { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/06/Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg/960px-Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg',
+    title: 'Red Rocks Amphitheatre, 8/11/87', artist: 'Mark L. Knowles', license: 'CC BY-SA 3.0', page: 'https://commons.wikimedia.org/wiki/File:Red_Rocks_Amphitheater_with_deadheads_waiting_to_start_taken_8-11-1987.jpg' },
+  { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/69/Grateful_Dead_-_parking_lot_at_Buckeye_Lake%2C_Ohio%2C_July_29%2C_1994.jpg/960px-Grateful_Dead_-_parking_lot_at_Buckeye_Lake%2C_Ohio%2C_July_29%2C_1994.jpg',
+    title: 'Parking lot at Buckeye Lake, 7/29/94', artist: 'Todd Wickersty', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_-_parking_lot_at_Buckeye_Lake,_Ohio,_July_29,_1994.jpg' },
+  // close-ups cut from inside the panorama, clear of its black borders and the seam down the middle
+  ...[1, 2, 3, 4].map(n => ({ url: `photos/autzen-${n}.jpg`, title: `Autzen Stadium, 8/22/93, detail ${n}`, artist: 'Dave O (cropped)', license: 'CC BY-SA 2.0', page: 'https://commons.wikimedia.org/wiki/File:Grateful_Dead_audience_at_Autzen_Stadium,_Eugene,_Oregon,_August_22,_1993.png' })),
+];
+const photoSkip = /autzen|grateful[ _]dead[ _]\(1970\)|red[ _]rocks[ _]amphitheater[ _]with[ _]deadheads|buckeye[ _]lake/i;   // already listed above
 const stripTags = h => { const d = document.createElement('div'); d.innerHTML = String(h || ''); return (d.textContent || '').replace(/\s+/g, ' ').trim(); };
 async function photoPool(){
   const saved = LS.get('photos4', 30 * 864e5); if (saved && saved.length) return saved;
   const queries = ['Grateful Dead', 'Grateful Dead concert', 'Jerry Garcia Grateful Dead', 'Grateful Dead 1970s', 'Grateful Dead live'];
   const found = new Map();
-  for (const q of queries){
+  await Promise.all(queries.map(async q => {
     const u = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=50'
       + '&gsrsearch=' + encodeURIComponent(q + ' filetype:bitmap') + '&prop=imageinfo&iiprop=url|size|mime|extmetadata&iiurlwidth=' + (mq.matches ? 960 : 1280);
     try {
@@ -2027,31 +2036,33 @@ async function photoPool(){
           artist: stripTags(md.Artist?.value) || 'Unknown photographer', license: lic, page: ii.descriptionurl, score });
       }
     } catch {}
-  }
+  }));
   const list = [...found.values()].sort((a, b) => b.score - a.score).slice(0, 20);
   if (list.length) LS.set('photos4', list);
   return list;
 }
-let photoList = null, photoI = -1;
+let photoList = null, photoDeck = [], photoLast = null, photoFails = 0;
+// Every photo gets a turn, in random order, before any comes back
+function dealPhoto(){
+  if (!photoDeck.length){
+    photoDeck = photoList.slice(); for (let i = photoDeck.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [photoDeck[i], photoDeck[j]] = [photoDeck[j], photoDeck[i]]; }
+    if (photoDeck.length > 1 && photoDeck[photoDeck.length - 1] === photoLast) photoDeck.unshift(photoDeck.pop());
+  }
+  return photoLast = photoDeck.pop();
+}
 async function nextPhoto(){
   if (trip.imgLoading) return; trip.imgLoading = true;
   if (!photoList){
-    // Herb Greene's 1970 photo always comes first, then the rest of the pool rotates in
     const def = { ...PHOTO_FALLBACK[0] };
+    photoList = [def, ...CROWD];   // start right away; the rest join in as soon as they're found
+    photoPool().then(pool => { const more = pool.filter(x => !photoSkip.test(x.title)); photoList.push(...more); photoDeck.push(...more); photoDeck.sort(() => Math.random() - .5); }).catch(() => {});
     try {
-      const d = await fetchJSON('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&titles=' + encodeURIComponent('File:Grateful_Dead_(1970).png') + '&prop=imageinfo&iiprop=url&iiurlwidth=' + (mq.matches ? 960 : 1280), 12000);
+      const d = await fetchJSON('https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&titles=' + encodeURIComponent('File:Grateful_Dead_(1970).png') + '&prop=imageinfo&iiprop=url&iiurlwidth=' + (mq.matches ? 960 : 1280), 6000);
       const ii = Object.values(d.query?.pages || {})[0]?.imageinfo?.[0];
       if (ii) def.url = ii.thumburl || ii.url;   // direct image link, which loads reliably into the visuals
     } catch {}
-    let pool = [];
-    try { pool = await photoPool(); } catch {}
-    photoList = [def, ...pool.filter(x => !/Grateful_Dead_\(1970\)/.test(x.page || '') && x.title !== 'Grateful Dead (1970)')];
-    photoI = -1;
   }
-  trip.photoCount = (trip.photoCount || 0) + 1;
-  photoI = trip.photoCount % 2 === 1 ? 0 : 1 + ((photoI + 1) % Math.max(1, photoList.length - 1));   // the 1970 photo every other time
-  if (photoI >= photoList.length) photoI = 0;
-  const ph = photoList[photoI], im = new Image(); im.crossOrigin = 'anonymous';
+  const ph = dealPhoto(), im = new Image(); im.crossOrigin = 'anonymous';
   im.onload = () => {
     try {
       const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -2062,14 +2073,14 @@ async function nextPhoto(){
       if (trip.img) gl.deleteTexture(trip.img.tex);
       trip.img = { tex, asp: im.naturalWidth / im.naturalHeight };
     } catch {}
-    trip.imgLoading = false;
+    trip.imgLoading = false; photoFails = 0;
   };
-  im.onerror = () => { trip.imgLoading = false; };
+  im.onerror = () => { trip.imgLoading = false; if (++photoFails < 4) nextPhoto(); };
   im.src = ph.url;
 }
 function renderPhotoCredits(){
   const el = $('#photoCredits'); if (!el) return;
-  const list = photoList || LS.get('photos4', 1e13) || PHOTO_FALLBACK;
+  const list = photoList || [...PHOTO_FALLBACK, ...CROWD, ...(LS.get('photos4', 1e13) || []).filter(x => !photoSkip.test(x.title))];
   el.innerHTML = list.map(p => `<li><a class="link" href="${esc(p.page)}" target="_blank" rel="noopener">${esc(p.title)}</a> by ${esc(p.artist)}, ${esc(p.license)}</li>`).join('');
 }
 function tripResize(){
