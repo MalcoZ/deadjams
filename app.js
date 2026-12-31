@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.17 */
+/* deadjams app, version 2026.12.31.18 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -3067,7 +3067,7 @@ function measurePlayer(){
   pl.style.setProperty('--full', H + 'px');
   pl.style.setProperty('--py', (26 - row.offsetTop - row.offsetHeight / 2) + 'px');
 }
-// Phones: scrolling down slims the player to its row of buttons; scrolling up, reaching the end, or tapping between the buttons brings the title and scrubber back
+// Phones: scrolling down slims the player to its row of buttons; scrolling up or tapping between the buttons brings the title and scrubber back
 const slim = { on: false, y: 0, turn: 0, hold: 0 };
 const slimOK = () => mq.matches && innerHeight > 480 && !document.body.classList.contains('idle');
 function setSlim(on){
@@ -3082,8 +3082,8 @@ function slimScroll(){
   if (performance.now() < slim.hold){ slim.y = slim.turn = y; return; }   // the app is scrolling, not you
   if (down !== slim.down){ slim.down = down; slim.turn = slim.y; }        // measured from where you changed direction
   slim.y = y;
-  if (slim.on){ if (y < 12 || y > max - 6 || slim.turn - y > 22) setSlim(false); }
-  else if (max > 140 && y > 60 && y < max - 50 && y - slim.turn > 30) setSlim(true);
+  if (slim.on){ if (y < 12 || slim.turn - y > 22) setSlim(false); }
+  else if (max > 140 && y > 60 && y - slim.turn > 30) setSlim(true);
 }
 addEventListener('scroll', slimScroll, { passive: true });
 $('#page').addEventListener('scroll', slimScroll, { passive: true });
