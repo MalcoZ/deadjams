@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.30.26 */
-const APP_VERSION = '2026.12.30.26';
+/* deadjams app, version 2026.12.30.27 */
+const APP_VERSION = '2026.12.30.27';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1738,7 +1738,7 @@ function randomTrip(){
   const ch = pick(TRIP_CHARACTERS), r = k => rand(ch[k][0], ch[k][1]), drift = fam === 'drift', dots = !!LOOKS[id].points;
   return { look: id, seed: Math.random(), k: Array.from({ length: 8 }, Math.random), pace: rand(.5, 1.5),
     // how much Driftfield runs through the picture, and how long light lingers
-    mist: drift ? 1 : Math.random() < .45 ? 0 : rand(.15, .6), smear: dots ? rand(.72, .95) : Math.random() < .3 ? rand(.86, .94) : rand(.3, .82),
+    mist: drift ? 1 : Math.random() < .45 ? 0 : rand(.15, .6), smear: dots ? rand(.72, .95) : Math.random() < .3 ? rand(.86, .94) : CAVES[id] ? rand(.74, .86) : rand(.3, .82),   // enough blending to keep edges smooth
     character: ch.name, colors: rollColors(), terrain: r('terrain'), backdrop: rand(.2, 1), glow: r('glow'), gravity: r('gravity'),
     dream: r('dream'), flow: r('flow'), turb: r('turb'), trails: r('trails'), ripples: r('ripples'),
     // what your finger does to the picture
@@ -1823,6 +1823,8 @@ function tintFromPalette(){
 
 let gl = null, fieldP, simP, feelP, feelA, feelB, bloomP, dispP, copyP, field, bloom, simA, simB, texType, floorAmt;
 const VS = `attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
+// Same, but nudged by part of a dot each frame. Blended together, the frames smooth out jagged edges (see tripLoop)
+const LOOK_VS = `attribute vec2 p;uniform vec2 uJit;varying vec2 v;void main(){v=p*.5+.5+uJit;gl_Position=vec4(p,0.,1.);}`;
 const COMMON = `precision highp float;varying vec2 v;uniform float uAspect,uTime;uniform vec3 uP0,uP1,uP2,uP3;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*(3.-2.*f);
@@ -1851,7 +1853,7 @@ void main(){
     val+=smoothstep(.22,.72,rd)*w2;}
   gl_FragColor=vec4(cur/8.+.50196,val,q.y);
 }`;
-const SIM_FS = `uniform sampler2D uPrev,uField,uLook;uniform float uRep,uAdd;uniform vec2 uTexel,uWind;
+const SIM_FS = `uniform sampler2D uPrev,uField,uLook;uniform float uRep,uAdd;uniform vec2 uTexel,uWind,uJit;
 uniform vec4 uSpawn[4];uniform vec3 uSpawnCol[4];uniform vec4 uEddy;uniform sampler2D uFeel;uniform float uFeelOn,uMelt,uPaint;uniform vec3 uTouchC;
 uniform float uGlow,uDensity,uChaos,uDecay,uFloor,uStep,uInk,uPull,uSpin,uStars;
 void main(){
@@ -1866,7 +1868,7 @@ void main(){
   vec3 prev=texture2D(uPrev,suv).rgb*.6+(texture2D(uPrev,suv+vec2(uTexel.x,0.)).rgb+texture2D(uPrev,suv-vec2(uTexel.x,0.)).rgb+
     texture2D(uPrev,suv+vec2(0.,uTexel.y)).rgb+texture2D(uPrev,suv-vec2(0.,uTexel.y)).rgb)*.1;
   prev=max(prev*uDecay-uFloor,0.);
-  if(uRep+uAdd>.001){vec3 lk=texture2D(uLook,uv).rgb;if(uRep>0.)lk=lk*lk*1.25+lk*.25;prev=mix(prev,lk,uRep*(1.-clamp(fe.z*uMelt,0.,.94)))+lk*uAdd;}
+  if(uRep+uAdd>.001){vec3 lk=texture2D(uLook,uv-uJit).rgb;if(uRep>0.)lk=lk*lk*1.25+lk*.25;prev=mix(prev,lk,uRep*(1.-clamp(fe.z*uMelt,0.,.94)))+lk*uAdd;}
   float r=length(p);
   float ink=smoothstep(.5-.1*uDensity,.86,fd.b)*(.028+.045*uGlow)*uStep*uInk;
   vec3 col=prev+pal(fd.b*1.1+r*.35+fd.a*1.5+t*.01)*ink;
@@ -2251,7 +2253,7 @@ const FORMS4 = {
 // every look: how it is drawn, how many pixels it needs, how much of Driftfield's ink and smoke goes with it
 const LOOKS = {
   drift:  { family: 'drift' }, drift2: { family: 'drift' }, drift3: { family: 'drift' },
-  ...Object.fromEntries(Object.keys(CAVES).map(k => [k, { family: 'cave', px: 60000, fs: () => LOOK_GLSL + CAVES[k] + CAVE_MAIN }])),
+  ...Object.fromEntries(Object.keys(CAVES).map(k => [k, { family: 'cave', px: 105000, fs: () => LOOK_GLSL + CAVES[k] + CAVE_MAIN }])),
   ...Object.fromEntries(Object.keys(SHEETS).map(k => [k, { family: 'sheet', px: 115000, deriv: true, fs: () => LOOK_GLSL + SHEETS[k] + SHEET_MAIN }])),
   strings: { family: 'strings', px: 150000, fs: () => LOOK_GLSL + STRINGS_FS }, rings: { family: 'strings', px: 150000, fs: () => LOOK_GLSL + STRINGS_FS },
   waves:  { family: 'waves', px: 260000, points: true }, tunnel: { family: 'waves', px: 260000, points: true }, globe: { family: 'waves', px: 260000, points: true },
@@ -2261,7 +2263,7 @@ const lookProgs = {};
 function lookProg(id){
   const k = LOOKS[id], key = k.points ? k.family : id.replace('rings', 'strings');
   if (!(key in lookProgs)){
-    try { lookProgs[key] = k.points ? glProg(DOT_FS, COMMON + LOOK_GLSL + (k.family === 'waves' ? WAVES_VS : MOTES_VS)) : glProg(k.fs(), VS, k.deriv ? '#extension GL_OES_standard_derivatives : enable\n' : ''); }
+    try { lookProgs[key] = k.points ? glProg(DOT_FS, COMMON + LOOK_GLSL + (k.family === 'waves' ? WAVES_VS : MOTES_VS)) : glProg(k.fs(), LOOK_VS, k.deriv ? '#extension GL_OES_standard_derivatives : enable\n' : ''); }
     catch (e) { console.error(id, e); lookProgs[key] = null; }
   }
   return lookProgs[key];
@@ -2311,7 +2313,7 @@ function drawLook(dt, hue, react){
   pulse.forEach(p => { p.r += dt * 1.5; p.s *= Math.exp(-dt * 1.3); });
   const dir = T.k[4] > .5 ? 1 : -1; look.rot[0] += dt * dir * (.10 + .22 * react[3] + .5 * react[0]); look.rot[1] += dt * (.07 + .2 * react[1]); look.rot[2] += dt * .05;
   const P = lookProg(look.id); if (!P) return;
-  drawTo(look.tgt, P); setPal(P); P.f('uHue', hue); P.v3('uBack', trip.cur.back);
+  drawTo(look.tgt, P); setPal(P); if (!k.points) P.v2('uJit', jit[0], jit[1]); P.f('uHue', hue); P.v3('uBack', trip.cur.back);
   P.gl4('uB', ...react); P.gl4('uK', T.k[0], T.k[1], T.k[2], T.k[3]);
   let jx = T.k[4]; if (look.id === 'strings') jx *= .6; if (look.id === 'rings') jx = .63 + jx * .37;
   if (look.id === 'waves') jx *= .49; if (look.id === 'tunnel') jx = .6; if (look.id === 'globe') jx = .9;
@@ -2337,6 +2339,7 @@ function drawTo(target, P){
   gl.useProgram(P.pr); P.f('uAspect', cv.width / cv.height); P.f('uTime', trip.t);
 }
 const quad4 = () => gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+const JITTER = [[0, -.167], [-.25, .167], [.25, -.389], [-.375, -.056], [.125, .278], [-.125, -.278], [.375, .056], [-.438, .389]], jit = [0, 0];
 function tripLoop(now){
   if (!trip.open && !$('#trip').classList.contains('closing')) return;
   trip.raf = requestAnimationFrame(tripLoop);
@@ -2363,6 +2366,8 @@ function tripLoop(now){
   const step = Math.min(2.5, Math.max(.25, dt * 60)) * pace, chaos = c.chaos * (1 + .3 * L.mid + M.stir), hue = trip.hue + M.tint;
   gl.activeTexture(gl.TEXTURE0);
   const kind = LOOKS[look.id], framed = kind.family !== 'drift', w = smooth3(look.w), amt = trip.calm ? .45 : 1;
+  // the 3D scenes step through eight spots inside each dot of their small picture
+  if (kind.family === 'cave'){ const j = JITTER[trip.jn = ((trip.jn || 0) + 1) % 8]; jit[0] = j[0] / look.tgt.w; jit[1] = j[1] / look.tgt.h; } else jit[0] = jit[1] = 0;
   if (framed) drawLook(dt * still, hue, [L.kick * 1.45 * amt, L.mid * 1.1 * amt, L.note * 1.35 * amt, L.energy]);
   // the slow noise, every other frame
   if (!trip.fieldFresh || trip.frame++ % 2 === 0){
@@ -2379,9 +2384,9 @@ function tripLoop(now){
   }
   // carry the light along the current and add new ink
   let P = simP; drawTo(simB, P); setPal(P); P.f('uHue', hue);
-  bindTex(4, framed ? look.tgt.tex : field.tex); P.i('uLook', 4);
+  bindTex(4, framed ? look.tgt.tex : field.tex); P.i('uLook', 4); P.v2('uJit', jit[0], jit[1]);
   const stay = trip.P.smear, sixty = dt * 60;
-  P.f('uRep', framed && !kind.points ? (1 - Math.pow(stay, sixty)) * w : 0); P.f('uAdd', framed && kind.points ? (1 - Math.pow(stay, sixty)) * w * 1.5 : 0);
+  P.f('uRep', framed && !kind.points ? (1 - Math.max(kind.family === 'cave' ? .72 : 0, Math.pow(stay, sixty))) * w : 0); P.f('uAdd', framed && kind.points ? (1 - Math.pow(stay, sixty)) * w * 1.5 : 0);
   bindTex(1, field.tex); P.i('uField', 1); bindTex(0, simA.tex); P.i('uPrev', 0);
   P.v2('uTexel', 1 / simB.w, 1 / simB.h); P.v2('uWind', M.windX * .002, M.windY * .002);
   P.gl4('uEddy', eddy.x, eddy.y, M.eddy * .02, 14);
