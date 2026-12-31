@@ -1,5 +1,5 @@
-/* deadjams app, version 2026.12.31.2 */
-const APP_VERSION = '2026.12.31.2';
+/* deadjams app, version 2026.12.31.3 */
+const APP_VERSION = '2026.12.31.3';
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -820,7 +820,8 @@ const eqActive = () => eq.on && eq.gains.some(g => Math.abs(g) > .01);
    - a second, plain player stands by, and eqWatch hands the music to it if the sound stalls, goes silent or runs at the wrong speed */
 const iosVer = IOS ? Math.max(0, ...[...navigator.userAgent.matchAll(/(?:OS |Version\/)(\d+)[_.](\d+)/g)].map(m => +m[1] + +m[2] / 100)) : 0;
 const eqPhone = IOS && 'audioSession' in navigator && iosVer >= 17.05;
-if (IOS && !store.get('eqPhone', false)){ eq.on = true; eq.gains = PRESETS.Flat.slice(); eq.preset = 'Flat'; }   // nothing set before this existed kicks in by surprise
+if (IOS && !store.get('eqPhone', false)){ eq.on = false; eq.gains = PRESETS.Flat.slice(); eq.preset = 'Flat'; }   // nothing set before this existed kicks in by surprise
+if (eq.gains.every(g => !g)) eq.on = false;   // Flat is Off
 let eqRest = false, eqFails = 0, backup = null;
 const wantRouted = () => corsMode && eqAvailable && !state.car && !state.remote && !state.casting && (!IOS || (eqPhone && !eqRest && eq.on && (eqActive() || !!audio.routed)));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume(); });
@@ -1002,6 +1003,13 @@ function eqWatch(){
   w.last = now;
   if (ctx.state !== 'running'){ ctx.resume(); if (++w.stop >= 3) return eqFallBack('stopped'); return; }
   w.stop = 0;
+  // speed: 1% off is about a sixth of a semitone, roughly where a listener starts to notice. Two 20-second checks in a row, off the same way, so a brief stall doesn't count
+  const f = w.fine || (w.fine = { t: now, ct, off: 0 });
+  if (now - f.t >= 20000){
+    const off = (ct - f.ct) / ((now - f.t) / 1000) - 1; f.t = now; f.ct = ct;
+    if (Math.abs(off) > .01 && f.off * off > 0) return eqFallBack('speed');
+    f.off = Math.abs(off) > .01 ? off : 0;
+  }
   const buf = eqWatch.buf || (eqWatch.buf = new Float32Array(2048)); graph.an.getFloatTimeDomainData(buf);
   w.mute = buf.some(x => x !== 0) ? 0 : w.mute + 1;
   if (w.mute >= 6) return eqFallBack('silent');   // a real tape always has some hiss
@@ -1365,17 +1373,23 @@ function buildEq(){
     eq.preset = b.dataset.p; eq.gains = PRESETS[eq.preset].slice();
     document.querySelectorAll('.band input').forEach((inp, i) => inp.value = eq.gains[i]);
     document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === b));
-    saveEq(true);
+    eqSwitch(eq.preset !== 'Flat');
   };
   $('#bands').addEventListener('input', e => {
     const inp = e.target.closest('input'); if (!inp) return;
     eq.gains[+inp.dataset.i] = +inp.value; eq.preset = 'Custom';
     document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', 'false'));
-    saveEq(true);
+    if (!eq.on) eqSwitch(true); else saveEq(true);
   });
-  $('#eqOn').onchange = e => { eq.on = e.target.checked; $('#eqHost2').classList.toggle('off', !eq.on); saveEq(true); };
+  $('#bands').addEventListener('change', () => {   // let go with every band at zero: that's Flat, so it's Off. Not while dragging, or it would flick on and off
+    if (eq.gains.some(g => g)) return;
+    eq.preset = 'Flat'; document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.p === 'Flat')); eqSwitch(false);
+  });
+  $('#eqOn').onchange = e => eqSwitch(e.target.checked);
   renderEqNote();
 }
+// Off, and Flat, take the equalizer out of the path completely, right away
+function eqSwitch(on){ eq.on = on; $('#eqOn').checked = on; $('#eqHost2').classList.toggle('off', !on); saveEq(true); }
 function saveEq(byHand){ if (byHand && IOS){ store.set('eqPhone', true); if (eqRest){ eqRest = false; renderEqNote(); } } store.set('eq', eq); applyEq(); if (state.queue) ensureGraph(); const v = $('#setEqVal'); if (v) v.textContent = !eq.on ? 'Off' : eq.gains.every(g => !g) ? 'Flat' : eq.preset; }
 function toggleEq(force){ if (force === false) closeEqFull(); else openEqFull(); }
 function renderEqNote(){
