@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.31.22 */
+/* deadjams styles, version 2026.12.31.23 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#fdf5ec; --muted:#90a8b8;
@@ -427,6 +427,7 @@ body.trip-open .word *{animation-play-state:paused!important}
 /* Touch devices */
 @media (hover:none){
   .show:not([aria-current="true"]):hover,.trk:not(.playing):hover{background:none}
+  .ic.play:hover{filter:none}
   .ic:not(.play):hover{background:rgba(var(--t-hi),.1);border-color:rgba(var(--t-hi),.22)}
   .btn:hover{background:rgba(var(--t-lo),.55)}
   .btn:hover{border-color:var(--line)}
@@ -795,21 +796,18 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
   .player{--panel:var(--bg);--ease:.46s cubic-bezier(.22,1.18,.36,1);background:none;border-top:0}
   .player>*{position:relative}
   .player .ply-bg{display:block;position:absolute;z-index:-1;inset:0 0 -40px;background:var(--panel);border-top:1px solid rgba(var(--t-hi),.14);will-change:transform;transition:transform var(--ease)}
-  .grad .player{--panel:radial-gradient(62% 78% at 50% 74%,rgba(var(--t-mid),.24),transparent 74%),var(--foot);background:none}
+  .grad .player{--panel:var(--foot);background:none}
+  .player button{touch-action:manipulation}
+  .player button *{pointer-events:none}   /* a tap always lands on the button itself, never on an icon that may be redrawn */
   .np,.player .seek{will-change:transform,opacity;transition:transform var(--ease),opacity .22s ease .06s}
   .player .seek{margin-bottom:2px}
-  /* how far into the song you are. The invisible part above and below it makes the line easy to tap */
-  .slim-prog{display:block;position:absolute;left:0;right:0;top:-1px;height:2px;opacity:0;transition:opacity .2s ease;pointer-events:none}
-  .slim-prog::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));transform:scaleX(var(--done,0));transform-origin:0 50%}
-  .slim-prog::after{content:"";position:absolute;left:0;right:0;top:-12px;height:18px}
   .player.slim{--ease:.3s cubic-bezier(.4,0,.2,1);pointer-events:none;touch-action:none}
   .player.slim .ply-bg{transform:translateY(calc(var(--full,126px) - 56px - max(0px,env(safe-area-inset-bottom,0px) - 12px)));pointer-events:auto;touch-action:none;cursor:pointer}
   .player.slim button{pointer-events:auto}
-  .player.slim .slim-prog{opacity:1;pointer-events:auto}
   .player.slim .np,.player.slim .seek{opacity:0;visibility:hidden;transform:translateY(24px);transition:transform var(--ease),opacity .12s ease,visibility 0s .12s}
   .player.slim .np button{pointer-events:none}
 }
-@media (max-width:900px) and (prefers-reduced-motion:reduce){.player .ply-bg,.np,.player .seek,.slim-prog{transition:none!important}}
+@media (max-width:900px) and (prefers-reduced-motion:reduce){.player .ply-bg,.np,.player .seek{transition:none!important}}
 @media (max-width:359px){
   body:not(.idle) .player{padding-left:16px;padding-right:16px}
   .player .ctrls{gap:0}
@@ -835,7 +833,7 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
 .grad .bgfx{display:block;position:fixed;z-index:-1;left:0;right:0;top:0;height:100vh;height:100lvh;pointer-events:none;background:var(--glow)}
 /* the header and the top of Settings show the same stretch of the glow as the page behind them, so there's no edge */
 .grad .hdr-bg,.grad .settings,.grad .set-head{background-image:var(--glow);background-size:100vw 100vh;background-size:100vw 100lvh;background-repeat:no-repeat;background-position:0 0}
-@media (min-width:901px){.grad .player{background:radial-gradient(40% 130% at 50% 110%,rgba(var(--t-mid),.2),transparent 74%),var(--foot)}}
+@media (min-width:901px){.grad .player{background:var(--foot)}}
 @media (max-width:900px){
   .grad .set-panel{background:none;padding-top:0}
   .grad .set-head{top:0;margin:0 -20px;padding:22px 20px 10px;background-position:0 calc(-1 * env(safe-area-inset-top,0px))}

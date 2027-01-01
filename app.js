@@ -1,4 +1,4 @@
-/* deadjams app, version 2026.12.31.22 */
+/* deadjams app, version 2026.12.31.23 */
 // Page scrolling goes through these, since iPhone browsers scroll an inner frame instead of the window
 const innerScroll = () => document.documentElement.classList.contains('inner-scroll');
 const getY = () => innerScroll() ? document.getElementById('page').scrollTop : window.scrollY;
@@ -1196,7 +1196,7 @@ function syncPlay(){
   document.body.classList.toggle('playing', p);
   if (!p) document.querySelectorAll('.trk.playing .n').forEach(n => { if (n.querySelector('.eqbars')) n.textContent = +n.closest('.trk').dataset.i + 1; });
   else if (state.started || state.casting) markPlayingRow();
-  $('#playIcon').innerHTML = p ? PAUSE : PLAY;
+  const pi = $('#playIcon'); if (pi.dataset.on !== String(p)){ pi.dataset.on = p; pi.innerHTML = p ? PAUSE : PLAY; }
   $('#play').setAttribute('aria-label', p ? 'Pause' : 'Play');
   document.querySelectorAll('.trk.playing').forEach(b => b.classList.toggle('paused', !p));
   if ('mediaSession' in navigator && !state.closing) navigator.mediaSession.playbackState = p ? 'playing' : 'paused';
@@ -1298,7 +1298,6 @@ function onTime(){
   const d = audio.duration, c = audio.currentTime;
   const total = isFinite(d) && d > 0 ? d : (state.queue ? state.queue.tracks[state.queue.index].len : 0);
   const p = total ? Math.min(1, c / total) : 0;
-  $('.ply-bg').style.setProperty('--done', p.toFixed(4));
   SEEKS.forEach(([sel, cur, dur]) => {
     const el = $(sel);
     $(dur).textContent = clock(total);
@@ -2881,8 +2880,11 @@ function buildStomp(wordHost){
   const cx = cvs.getContext('2d', { willReadFrequently: true });
   function measure(){
     const fs = 200, ox = 150, oy = 300, cs = getComputedStyle(wordHost);
-    cx.clearRect(0, 0, 500, 600); cx.font = cs.fontWeight + ' ' + fs + 'px Fraunces'; cx.fillText('j', ox, oy);
-    const tm = cx.measureText('j');
+    // drawn with the size it's really shown at, then magnified: this font changes shape with its size
+    const F = parseFloat(getComputedStyle(base).fontSize) || fs, k = fs / F;
+    cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, 500, 600); cx.font = cs.fontWeight + ' ' + F + 'px ' + cs.fontFamily;
+    const mt = cx.measureText('j'), tm = { actualBoundingBoxDescent: mt.actualBoundingBoxDescent * k, actualBoundingBoxLeft: mt.actualBoundingBoxLeft * k, actualBoundingBoxRight: mt.actualBoundingBoxRight * k };
+    cx.setTransform(k, 0, 0, k, ox, oy); cx.fillText('j', 0, 0); cx.setTransform(1, 0, 0, 1, 0, 0);
     const m = { depth: Math.max(.06, (tm.actualBoundingBoxDescent || .22 * fs) / fs), inkL: -(tm.actualBoundingBoxLeft || 0) / fs, inkR: (tm.actualBoundingBoxRight || .3 * fs) / fs };
     m.stem = (m.inkL + m.inkR) / 2;
     const d = cx.getImageData(0, oy - Math.round(.18 * fs), 500, 1).data, runs = []; let st = -1;
@@ -2893,10 +2895,13 @@ function buildStomp(wordHost){
     let topL = 500, tail = 600;
     for (let y = oy - fs; y < oy; y++) for (let x = 0; x < topL; x++) if (ink(x, y)) topL = x;
     for (let y = oy; y < 600 && tail === 600; y++) for (let x = 0; x < topL - 4; x++) if (ink(x, y)){ tail = y; break; }
-    // the clear band between the dot and the stem
-    const row = y => { for (let x = 0; x < 500; x++) if (ink(x, y)) return true; return false; };
-    let y = 0; while (y < oy && !row(y)) y++; while (y < oy && row(y)) y++; const g0 = y; while (y < oy && !row(y)) y++;
-    m.gapY = y < oy ? ((g0 + y) / 2 - oy) / fs : -.6;
+    // the gap between the dot and the stem. It can be slanted and only a pixel wide, so follow its middle from left to right
+    const cols = [];
+    for (let x = 0; x < 500; x++){
+      let y = oy - fs; while (y < oy && !ink(x, y)) y++; while (y < oy && ink(x, y)) y++; const g0 = y;
+      while (y < oy && !ink(x, y)) y++; if (g0 < oy && y < oy - .2 * fs) cols.push([(x + .5 - ox) / fs, ((g0 + y) / 2 - oy) / fs]);
+    }
+    m.gap = cols.length ? cols.filter((c, n) => n % 5 === 0 || n === cols.length - 1) : [[m.stem, -.6]];
     m.topL = topL < 500 ? (topL - ox) / fs : m.inkL; m.tailY = tail < 600 ? (tail - oy) / fs : 0;
     return m;
   }
@@ -2916,9 +2921,10 @@ function buildStomp(wordHost){
       L.fw.style.transformOrigin = px(pivX) + ' ' + px(cutY);
       L.foot.style.transformOrigin = px((xl + xr) / 2) + ' ' + px(groundY);
       const xt = Math.max(xl, gx + M.topL * fs - .02 * fs), yt = baseline + M.tailY * fs / 2, yb = cutY + ov / 2;   // step in above the tail, clear of the letter before
-      const yd = baseline + M.gapY * fs;
-      L.dot.style.clipPath = 'polygon(' + [[xt, -.5 * fs], [xr, -.5 * fs], [xr, yd], [xt, yd]].map(([x, y]) => px(x) + ' ' + px(y)).join(',') + ')';
-      L.body.style.clipPath = 'polygon(' + [[xt, yd], [xr, yd], [xr, yb], [xl, yb], [xl, yt], [xt, yt]].map(([x, y]) => px(x) + ' ' + px(y)).join(',') + ')';
+      const cut = M.gap.map(([x, y]) => [Math.min(xr, Math.max(xt, gx + x * fs)), baseline + y * fs]), cutL = [xt, cut[0][1]], cutR = [xr, cut[cut.length - 1][1]];
+      const poly = pts => 'polygon(' + pts.map(([x, y]) => px(x) + ' ' + px(y)).join(',') + ')';
+      L.dot.style.clipPath = poly([[xt, -.5 * fs], [xr, -.5 * fs], cutR, ...[...cut].reverse(), cutL]);
+      L.body.style.clipPath = poly([cutL, ...cut, cutR, [xr, yb], [xl, yb], [xl, yt], [xt, yt]]);
       L.body.style.transformOrigin = L.dot.style.transformOrigin = px(pivX) + ' ' + px(cutY);
       holes += 'M' + xt.toFixed(2) + ' -100H' + xr.toFixed(2) + 'V' + (H + 100).toFixed(2) + 'H' + xl.toFixed(2) + 'V' + yt.toFixed(2) + 'H' + xt.toFixed(2) + 'Z';
     });
@@ -3090,6 +3096,18 @@ $('#page').addEventListener('scroll', slimScroll, { passive: true });
   pl.addEventListener('click', e => { if (!slim.on || e.target.closest('button')) return; e.preventDefault(); e.stopPropagation(); setSlim(false); haptic(); }, true);
   pl.addEventListener('touchstart', e => { y0 = slim.on ? e.touches[0].clientY : null; }, { passive: true });
   pl.addEventListener('touchmove', e => { if (y0 != null && y0 - e.touches[0].clientY > 14){ y0 = null; setSlim(false); haptic(); } }, { passive: true }); }
+// Taps in the player act the moment your finger lifts. Waiting for the browser's own click loses some on iPhones: while the page is still gliding, the first tap only stops it.
+{ const pl = $('#player'); let t0 = null;
+  pl.addEventListener('touchstart', e => { const t = e.touches[0], el = e.target.closest('button, .ply-bg'); t0 = e.touches.length === 1 && el ? { el, x: t.clientX, y: t.clientY, at: performance.now() } : null; }, { passive: true });
+  pl.addEventListener('touchend', e => {
+    const s = t0, t = e.changedTouches[0]; t0 = null;
+    if (!s || performance.now() - s.at > 900 || Math.hypot(t.clientX - s.x, t.clientY - s.y) > 14) return;
+    if (e.cancelable) e.preventDefault();   // no second click from the browser
+    skipClick = performance.now() + 450; s.el.click();
+  }, { passive: false });
+  pl.addEventListener('touchcancel', () => { t0 = null; }, { passive: true });
+  let skipClick = 0;
+  pl.addEventListener('click', e => { if (e.isTrusted && performance.now() < skipClick && e.target.closest('button, .ply-bg')){ e.preventDefault(); e.stopImmediatePropagation(); } }, true); }
 addEventListener('scroll', applyShrink, { passive: true });
 $('#page').addEventListener('scroll', applyShrink, { passive: true });
 addEventListener('resize', () => { measureHeader(); measurePlayer(); if (slim.on && !slimOK()) setSlim(false); });
