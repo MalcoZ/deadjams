@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.31.21 */
+/* deadjams styles, version 2026.12.31.22 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#fdf5ec; --muted:#90a8b8;
@@ -795,15 +795,15 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
   .player{--panel:var(--bg);--ease:.46s cubic-bezier(.22,1.18,.36,1);background:none;border-top:0}
   .player>*{position:relative}
   .player .ply-bg{display:block;position:absolute;z-index:-1;inset:0 0 -40px;background:var(--panel);border-top:1px solid rgba(var(--t-hi),.14);will-change:transform;transition:transform var(--ease)}
-  .grad .player{--panel:radial-gradient(75% 130% at 100% 90%,rgba(var(--t-mid),.22),transparent 72%),radial-gradient(60% 110% at 0% 86%,rgba(var(--t-mid),.12),transparent 72%),var(--foot);background:none}
+  .grad .player{--panel:radial-gradient(62% 78% at 50% 74%,rgba(var(--t-mid),.24),transparent 74%),var(--foot);background:none}
   .np,.player .seek{will-change:transform,opacity;transition:transform var(--ease),opacity .22s ease .06s}
-  .player .seek{margin-bottom:5px}
+  .player .seek{margin-bottom:2px}
   /* how far into the song you are. The invisible part above and below it makes the line easy to tap */
   .slim-prog{display:block;position:absolute;left:0;right:0;top:-1px;height:2px;opacity:0;transition:opacity .2s ease;pointer-events:none}
   .slim-prog::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--c1),var(--c2),var(--c3));transform:scaleX(var(--done,0));transform-origin:0 50%}
   .slim-prog::after{content:"";position:absolute;left:0;right:0;top:-12px;height:18px}
   .player.slim{--ease:.3s cubic-bezier(.4,0,.2,1);pointer-events:none;touch-action:none}
-  .player.slim .ply-bg{transform:translateY(calc(var(--full,126px) - 63px - max(0px,env(safe-area-inset-bottom,0px) - 12px)));pointer-events:auto;touch-action:none;cursor:pointer}
+  .player.slim .ply-bg{transform:translateY(calc(var(--full,126px) - 56px - max(0px,env(safe-area-inset-bottom,0px) - 12px)));pointer-events:auto;touch-action:none;cursor:pointer}
   .player.slim button{pointer-events:auto}
   .player.slim .slim-prog{opacity:1;pointer-events:auto}
   .player.slim .np,.player.slim .seek{opacity:0;visibility:hidden;transform:translateY(24px);transition:transform var(--ease),opacity .12s ease,visibility 0s .12s}
@@ -825,20 +825,23 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
   body:not(.idle) .right .tripbtn{grid-area:2/3/3/4;justify-self:end;margin-right:96px}
   body:not(.idle) .right #castBtn,body:not(.idle) .right .setbtn{grid-area:2/3/3/4}
 }
-/* ---------- Gradient (Settings): a soft glow in whichever color is chosen. Still, so it costs nothing while music plays ---------- */
+/* ---------- Gradient (Settings): a spotlight from above in whichever color is chosen. Still, so it costs nothing while music plays ---------- */
 .bgfx{display:none}
 .grad{--foot:var(--bg);--foot:color-mix(in srgb,var(--g2) 60%,var(--bg));
-  --glow:radial-gradient(85% 46% at 6% 4%,rgba(var(--t-mid),.18),transparent 72%),radial-gradient(70% 40% at 100% 16%,rgba(var(--t-mid),.09),transparent 72%),linear-gradient(175deg,var(--g1),var(--bg) 42%,var(--foot) 74%)}
+  /* top to bottom: the bright spot, a veil that lets the beam fade as it falls, the beam, and the page */
+  --beam:conic-gradient(from 158deg at 50% -11%,rgba(var(--t-hi),0) 0deg,rgba(var(--t-hi),.05) 4deg,rgba(var(--t-hi),.25) 15deg,rgba(var(--t-hi),.30) 22deg,rgba(var(--t-hi),.25) 29deg,rgba(var(--t-hi),.05) 40deg,rgba(var(--t-hi),0) 44deg,rgba(var(--t-hi),0) 360deg);
+  --glow:radial-gradient(46% 30% at 50% 17%,rgba(var(--t-hi),.12),transparent 72%),linear-gradient(var(--bg),rgba(var(--bg3),0) 7%,var(--foot) 76%),var(--beam),linear-gradient(var(--bg),var(--bg))}
+@media (min-width:901px){.grad{--beam:conic-gradient(from 122deg at 50% -11%,rgba(var(--t-hi),0) 0deg,rgba(var(--t-hi),.04) 12deg,rgba(var(--t-hi),.22) 42deg,rgba(var(--t-hi),.27) 58deg,rgba(var(--t-hi),.22) 74deg,rgba(var(--t-hi),.04) 104deg,rgba(var(--t-hi),0) 116deg,rgba(var(--t-hi),0) 360deg)}}
 .grad .bgfx{display:block;position:fixed;z-index:-1;left:0;right:0;top:0;height:100vh;height:100lvh;pointer-events:none;background:var(--glow)}
 /* the header and the top of Settings show the same stretch of the glow as the page behind them, so there's no edge */
 .grad .hdr-bg,.grad .settings,.grad .set-head{background-image:var(--glow);background-size:100vw 100vh;background-size:100vw 100lvh;background-repeat:no-repeat;background-position:0 0}
-@media (min-width:901px){.grad .player{background:radial-gradient(75% 150% at 100% 115%,rgba(var(--t-mid),.22),transparent 72%),radial-gradient(60% 130% at 0% 110%,rgba(var(--t-mid),.12),transparent 72%),var(--foot)}}
+@media (min-width:901px){.grad .player{background:radial-gradient(40% 130% at 50% 110%,rgba(var(--t-mid),.2),transparent 74%),var(--foot)}}
 @media (max-width:900px){
   .grad .set-panel{background:none;padding-top:0}
   .grad .set-head{top:0;margin:0 -20px;padding:22px 20px 10px;background-position:0 calc(-1 * env(safe-area-inset-top,0px))}
   /* On the Home Screen, iOS paints the strip behind the clock one flat color, so the glow starts from it */
   .grad.ios-app{--strip:calc(env(safe-area-inset-top,0px) + 44px);--clock:linear-gradient(var(--bg),var(--bg) calc(100% - 38px),rgba(var(--bg3),.72) calc(100% - 24px),rgba(var(--bg3),.24) calc(100% - 10px),rgba(var(--bg3),0))}
-  .grad.ios-app .hdr-bg,.grad.ios-app .settings,.grad.ios-app .set-head{background-image:var(--clock),var(--glow);background-size:100vw var(--strip),100vw 100lvh,100vw 100lvh,100vw 100lvh}
+  .grad.ios-app .hdr-bg,.grad.ios-app .settings,.grad.ios-app .set-head{background-image:var(--clock),var(--glow);background-size:100vw var(--strip),100vw 100lvh,100vw 100lvh,100vw 100lvh,100vw 100lvh}
 }
 @media (min-width:901px){.grad .settings,.grad .set-head{background-image:none}}
 /* ---------- Phone: no lines at the edges. Songs dissolve as they slide under the header and the player ---------- */
