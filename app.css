@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.31.23 */
+/* deadjams styles, version 2026.12.31.24 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#fdf5ec; --muted:#90a8b8;
@@ -827,9 +827,9 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
 .bgfx{display:none}
 .grad{--foot:var(--bg);--foot:color-mix(in srgb,var(--g2) 60%,var(--bg));
   /* top to bottom: the bright spot, a veil that lets the beam fade as it falls, the beam, and the page */
-  --beam:conic-gradient(from 158deg at 50% -11%,rgba(var(--t-hi),0) 0deg,rgba(var(--t-hi),.05) 4deg,rgba(var(--t-hi),.25) 15deg,rgba(var(--t-hi),.30) 22deg,rgba(var(--t-hi),.25) 29deg,rgba(var(--t-hi),.05) 40deg,rgba(var(--t-hi),0) 44deg,rgba(var(--t-hi),0) 360deg);
-  --glow:radial-gradient(46% 30% at 50% 17%,rgba(var(--t-hi),.12),transparent 72%),linear-gradient(var(--bg),rgba(var(--bg3),0) 7%,var(--foot) 76%),var(--beam),linear-gradient(var(--bg),var(--bg))}
-@media (min-width:901px){.grad{--beam:conic-gradient(from 122deg at 50% -11%,rgba(var(--t-hi),0) 0deg,rgba(var(--t-hi),.04) 12deg,rgba(var(--t-hi),.22) 42deg,rgba(var(--t-hi),.27) 58deg,rgba(var(--t-hi),.22) 74deg,rgba(var(--t-hi),.04) 104deg,rgba(var(--t-hi),0) 116deg,rgba(var(--t-hi),0) 360deg)}}
+  --beam:conic-gradient(from 171deg at 70% -11%,rgba(var(--t-hi),0) 0deg,rgba(var(--t-hi),.05) 4deg,rgba(var(--t-hi),.25) 15deg,rgba(var(--t-hi),.30) 22deg,rgba(var(--t-hi),.25) 29deg,rgba(var(--t-hi),.05) 40deg,rgba(var(--t-hi),0) 44deg,rgba(var(--t-hi),0) 360deg);
+  --glow:radial-gradient(46% 30% at var(--spot,56%) 17%,rgba(var(--t-hi),.12),transparent 72%),linear-gradient(var(--bg),rgba(var(--bg3),0) 7%,var(--foot) 76%),var(--beam),linear-gradient(var(--bg),var(--bg))}
+@media (min-width:901px){.grad{--spot:59%;--beam:conic-gradient(from 134deg at 63% -11%,rgba(var(--t-hi),0) 0deg,rgba(var(--t-hi),.04) 12deg,rgba(var(--t-hi),.22) 42deg,rgba(var(--t-hi),.27) 58deg,rgba(var(--t-hi),.22) 74deg,rgba(var(--t-hi),.04) 104deg,rgba(var(--t-hi),0) 116deg,rgba(var(--t-hi),0) 360deg)}}
 .grad .bgfx{display:block;position:fixed;z-index:-1;left:0;right:0;top:0;height:100vh;height:100lvh;pointer-events:none;background:var(--glow)}
 /* the header and the top of Settings show the same stretch of the glow as the page behind them, so there's no edge */
 .grad .hdr-bg,.grad .settings,.grad .set-head{background-image:var(--glow);background-size:100vw 100vh;background-size:100vw 100lvh;background-repeat:no-repeat;background-position:0 0}
