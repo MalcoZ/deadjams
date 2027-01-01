@@ -1,4 +1,4 @@
-/* deadjams styles, version 2026.12.31.20 */
+/* deadjams styles, version 2026.12.31.21 */
 :root{
   color-scheme: dark;
   --bg:#0b1620; --surface:rgba(var(--t-deep),.55); --surface-solid:#132433; --surface2:rgba(var(--t-hi),.06); --ink:#fdf5ec; --muted:#90a8b8;
@@ -841,3 +841,12 @@ html.ios-app .trip-box::after{content:"";position:absolute;inset:0 0 auto;height
   .grad.ios-app .hdr-bg,.grad.ios-app .settings,.grad.ios-app .set-head{background-image:var(--clock),var(--glow);background-size:100vw var(--strip),100vw 100lvh,100vw 100lvh,100vw 100lvh}
 }
 @media (min-width:901px){.grad .settings,.grad .set-head{background-image:none}}
+/* ---------- Phone: no lines at the edges. Songs dissolve as they slide under the header and the player ---------- */
+@media (max-width:900px){
+  /* the header's backdrop reaches 22px past it and fades out, so it matches the glow behind it. Only once something is under it */
+  .hdr-bg{inset:0 0 -22px;background-color:var(--bg);--m:linear-gradient(#000 calc(100% - 22px),rgba(0,0,0,var(--under,0)) calc(100% - 22px),rgba(0,0,0,calc(var(--under,0)*.7)) calc(100% - 14px),transparent);-webkit-mask-image:var(--m);mask-image:var(--m)}
+  .hdr-bg::after{display:none}
+  .player .ply-bg{--edge:var(--bg);border-top:0}
+  .grad .player .ply-bg{--edge:var(--foot)}
+  .player .ply-bg::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:26px;pointer-events:none;background:var(--edge);--m:linear-gradient(transparent,rgba(0,0,0,.72) 65%,#000);-webkit-mask-image:var(--m);mask-image:var(--m)}
+}
